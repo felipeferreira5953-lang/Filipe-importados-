@@ -1,0 +1,54 @@
+export type Product = {
+  id: string;
+  name: string;
+  price: number; // em reais; frete já incluso no preço
+  category: string;
+  stock: number;
+  photoUrl?: string;
+  description?: string;
+  createdAt?: number;
+};
+
+export type OrderItem = {
+  productId: string;
+  name: string;
+  price: number;
+  quantity: number;
+};
+
+export type OrderStatus =
+  | "aguardando_pagamento"
+  | "pagamento_confirmado"
+  | "em_preparacao"
+  | "enviado"
+  | "entregue"
+  | "cancelado";
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  aguardando_pagamento: "Aguardando pagamento",
+  pagamento_confirmado: "Pagamento confirmado",
+  em_preparacao: "Em preparação",
+  enviado: "Enviado",
+  entregue: "Entregue",
+  cancelado: "Cancelado",
+};
+
+export type Order = {
+  id: string;
+  code: string; // ex.: FI-1234 — código que o cliente usa em "Meus pedidos"
+  customerName: string;
+  whatsapp: string; // só números, ex.: 5581999999999
+  address: string;
+  items: OrderItem[];
+  total: number;
+  status: OrderStatus;
+  paidMarkedByCustomer: boolean;
+  receiptFileName?: string;
+  receiptNote?: string;
+  createdAt: number;
+};
+
+export type CartItem = {
+  product: Product;
+  quantity: number;
+};
