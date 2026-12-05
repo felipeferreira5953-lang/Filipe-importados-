@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// Regras do Firestore — Filipe Importados (versão pública, Pix manual)
+//
+// Coleções:
+//   products — catálogo da loja (lido por todo mundo, escrito pelo lojista)
+//   orders   — pedidos (criados no checkout; consultados em "Meus pedidos"
+//              por WhatsApp + código do pedido; gerenciados pelo lojista)
+//
+// ATENÇÃO — MVP simples: estas regras permitem leitura pública dos
+// produtos e criação de pedidos sem login, que é o que a loja precisa
+// hoje (sem conta de cliente). A consulta de "Meus pedidos" filtra no
+// aplicativo por WhatsApp + código, mas qualquer pessoa que saiba o
+// código e o WhatsApp consegue ver aquele pedido — é assim que o
+// Felipe pediu (WhatsApp + código, sem conta).
+//
+// TODO de segurança (quando a loja crescer): restringir a escrita de
+// products/orders ao lojista com Firebase Auth (ou Cloud Functions +
+// Admin SDK) e restringir a leitura de orders ao dono do pedido.
+// Não deixe dados sensíveis (CPF do cliente, etc.) nos pedidos —
+// o checkout desta loja NÃO pede CPF do cliente.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /products/{productId} {
+      allow read: if true;
+      // Escrita pelo lojista (admin da loja). Sem Auth nesta versão,
+      // a escrita é aberta — endurecer com Firebase Auth depois.
+      allow create, update, delete: if true;
+    }
+
+    match /orders/{orderId} {
+      // Leitura: usada pela página "Meus pedidos" (filtro por
+      // whatsapp + code) e pela área do lojista.
+      allow read: if true;
+      // Criação: qualquer visitante pode criar um pedido no checkout.
+      allow create: if true;
+      // Atualização: cliente marca "Já paguei" e lojista confirma
+      // o pagamento / muda o status.
+      allow update: if true;
+      allow delete: if false;
+    }
+  }
+}

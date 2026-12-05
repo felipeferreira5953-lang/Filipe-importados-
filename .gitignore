@@ -1,0 +1,12 @@
+# Dependências
+node_modules/
+# Build
+.next/
+out/
+# Ambiente — NUNCA commitar segredos
+.env
+.env.local
+.env*.local
+# Sistema
+.DS_Store
+*.log

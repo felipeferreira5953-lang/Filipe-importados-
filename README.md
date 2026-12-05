@@ -1,0 +1,172 @@
+# Filipe Importados — versão pública
+
+Loja pública da **Filipe Importados** (com i): produtos do fornecedor do
+Paraguai vendidos no Brasil. Frete já incluso no preço. Sem conta de
+cliente — no checkout o cliente informa só nome, WhatsApp e endereço de
+entrega (sem CPF).
+
+**Pagamento nesta versão: Pix MANUAL, sem Mercado Pago.**
+O cliente paga com a chave Pix do lojista, marca "Já paguei" (pode informar
+o comprovante) e avisa o lojista no WhatsApp. O lojista confirma o
+pagamento na área do lojista. A loja **não confirma o pagamento sozinha no
+banco** nesta versão. Para ativar a confirmação automática depois, ver
+`TODO_MERCADO_PAGO.md`.
+
+**Catálogo começa VAZIO (0 produtos).** O lojista cadastra os primeiros
+produtos na área do lojista.
+
+## O que a loja tem
+
+- Vitrine com busca e categorias, carrinho, checkout sem conta
+- Página do pedido com QR Code Pix e código Pix "copia e cola"
+- **Meus pedidos**: o cliente digita WhatsApp + código do pedido
+  (ex.: `FI-1234`) e vê só os pedidos dele
+- **Área do lojista** (link no rodapé, senha via variável de ambiente):
+  - Aba **Produtos**: cadastrar ao vivo (foto por URL, nome, preço,
+    categoria, estoque), editar e excluir
+  - Aba **Pedidos**: confirmar pagamento, mudar status, falar com o
+    cliente no WhatsApp
+- Cores branca e azul (fundo branco, detalhes azul-claro, botões e preços
+  em azul forte `#0b5ed7`; modo escuro azul-marinho)
+- Link da Shopee nas informações da loja
+- Prazo de entrega: **a combinar / confirmar com o lojista** (o Felipe
+  ainda vai definir com o fornecedor — não inventamos prazo aqui)
+
+## Tecnologias (tudo no plano grátis)
+
+- Next.js 14 (App Router, TypeScript) + React
+- Firebase / Firestore (banco de dados) — coleções `products` e `orders`
+- Vercel Hobby (hospedagem grátis)
+
+## 1. Criar o projeto no Firebase
+
+1. Acesse [console.firebase.google.com](https://console.firebase.google.com)
+   e crie um projeto (nome sugerido: `filipe-importados`).
+2. Em **Build > Firestore Database**, clique em **Criar banco de dados**,
+   escolha o modo de produção e a região mais próxima (ex.:
+   `southamerica-east1`).
+3. Em **Regras** (Rules), cole o conteúdo do arquivo `firestore.rules`
+   deste projeto e clique em **Publicar**.
+4. Em **Configurações do projeto > Seus apps**, crie um app **Web**
+   (nome: `filipe-importados`) e copie as chaves `apiKey`,
+   `authDomain`, `projectId`, `storageBucket`, `messagingSenderId` e
+   `appId`. São elas que vão para as variáveis `NEXT_PUBLIC_FIREBASE_*`.
+
+## 2. Configurar as variáveis de ambiente
+
+Copie o arquivo de exemplo e preencha com os seus dados:
+
+```bash
+cp .env.example .env.local
+```
+
+Preencha no `.env.local`:
+
+| Variável | O que é |
+| --- | --- |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` etc. | Chaves do app Web do Firebase (passo 1) |
+| `NEXT_PUBLIC_PIX_KEY` | Sua chave Pix (CPF, e-mail, telefone ou aleatória) |
+| `NEXT_PUBLIC_PIX_KEY_TYPE` | `CPF`, `CNPJ`, `email`, `telefone` ou `aleatoria` |
+| `NEXT_PUBLIC_PIX_RECEIVER_NAME` | Nome no Pix (máx. 25 caracteres) |
+| `NEXT_PUBLIC_STORE_WHATSAPP` | Seu WhatsApp só com números, com DDI (ex.: `5581999999999`) |
+| `NEXT_PUBLIC_SHOPEE_URL` | Link da sua loja na Shopee |
+| `ADMIN_PASSWORD` | Senha da área do lojista (escolha uma senha forte) |
+
+> **Nunca** commite o `.env.local` nem cole senhas/chaves em mensagens ou
+> em prints. O `.gitignore` já bloqueia arquivos `.env*`.
+
+## 3. Subir o código para o GitHub
+
+```bash
+git init
+git add .
+git commit -m "Loja Filipe Importados — versão pública (Pix manual)"
+git branch -M main
+git remote add origin https://github.com/SEU-USUARIO/filipe-importados.git
+git push -u origin main
+```
+
+> O repositório **não pode estar vazio**: é preciso ter feito pelo menos
+> um commit com o código (foi esse o erro "repository does not contain
+> the requested branch" na Vercel — o repositório ligado estava vazio).
+
+## 4. Conectar na Vercel (plano grátis)
+
+1. Acesse [vercel.com](https://vercel.com) e entre com a sua conta.
+2. Clique em **Add New > Project** e escolha o repositório
+   `filipe-importados` do GitHub.
+3. Em **Vercel Team**, escolha o seu time pessoal (ex.: `filipe achados`)
+   no plano **Hobby** (grátis). **Não** crie um Team novo nem escolha o
+   plano **Pro** — o Pro é pago (cerca de US$ 20/mês por usuário) e o
+   Pro Trial só é grátis por 14 dias.
+4. Em **Project Name**, digite exatamente (tudo minúsculo, sem hífen no
+   final):
+   ```
+   filipe-importados
+   ```
+5. Em **Environment Variables**, adicione **todas** as variáveis do
+   `.env.example` com os mesmos valores do seu `.env.local`
+   (inclusive `ADMIN_PASSWORD`).
+6. Clique em **Deploy** e aguarde. Ao final, a Vercel mostra o link
+   público da loja (algo como
+   `https://filipe-importados.vercel.app`).
+
+## 5. Testar uma compra
+
+1. Abra a loja pública, entre na **Área do lojista** (link no rodapé),
+   faça login com a senha do `ADMIN_PASSWORD` e cadastre 1 produto de
+   teste (foto, nome, preço, categoria, estoque).
+2. Na vitrine, adicione o produto ao carrinho e finalize a compra com
+   nome, WhatsApp e endereço de teste.
+3. Na página do pedido, confira o QR Code Pix e o código "copia e cola",
+   toque em **Já paguei** e avise no WhatsApp.
+4. Na área do lojista, aba **Pedidos**, confirme o pagamento e mude o
+   status.
+5. Em **Meus pedidos**, digite o WhatsApp e o código do pedido
+   (ex.: `FI-1234`) e confira se aparece só aquele pedido.
+6. Se tudo funcionar, exclua o produto e o pedido de teste e cadastre os
+   produtos reais.
+
+## Rodar localmente (opcional)
+
+```bash
+npm install
+npm run dev
+# abra http://localhost:3000
+```
+
+Para validar a build de produção antes de subir:
+
+```bash
+npm run build
+npm start
+```
+
+## Segurança — leia com atenção
+
+- A senha do lojista fica só na variável `ADMIN_PASSWORD` (servidor).
+  O login é feito pela rota `/api/admin/login`, que grava um cookie
+  `httpOnly` de 12 horas. Não é um sistema de autenticação forte.
+- As regras do `firestore.rules` são de um **MVP simples**: leitura
+  pública de produtos, criação de pedidos sem login e escrita liberada
+  para o lojista. Quando a loja crescer, restrinja a escrita com
+  Firebase Auth (ou Cloud Functions + Admin SDK) — ver o comentário no
+  próprio arquivo `firestore.rules`.
+- Não colete CPF do cliente: o checkout não pede CPF, conforme o Felipe
+  definiu.
+
+## Estrutura do projeto
+
+```
+src/
+  app/
+    page.tsx              # vitrine (busca, categorias)
+    carrinho/page.tsx     # carrinho + checkout
+    pedido/[code]/page.tsx # confirmação + Pix manual + "Já paguei"
+    meus-pedidos/page.tsx # WhatsApp + código do pedido
+    admin/page.tsx        # área do lojista (Produtos / Pedidos)
+    api/admin/            # login / check / logout do lojista
+  lib/
+    firebase.ts  types.ts  format.ts  pix.ts  cart.tsx
+firestore.rules  .env.example  TODO_MERCADO_PAGO.md
+```
