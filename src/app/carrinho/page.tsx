@@ -7,7 +7,7 @@ import {
   addDoc,
   collection,
   doc,
-  runTransaction,
+  getDoc,
 } from "firebase/firestore";
 import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
@@ -43,20 +43,19 @@ export default function CartPage() {
         quantity: i.quantity,
       }));
 
-      // Baixa o estoque em uma transação (não deixa vender mais do que tem).
-      await runTransaction(db, async (tx) => {
-        for (const item of items) {
-          const ref = doc(db, "products", item.product.id);
-          const snap = await tx.get(ref);
-          const stock = (snap.data()?.stock as number) ?? 0;
-          if (stock < item.quantity) {
-            throw new Error(
-              `Estoque insuficiente para ${item.product.name}.`
-            );
-          }
-          tx.update(ref, { stock: stock - item.quantity });
+      // O estoque NÃO baixa aqui: só VERIFICAMOS se ainda tem o
+      // suficiente para o pedido. A baixa acontece só quando o
+      // pagamento é confirmado (webhook/check do InfinitePay ou
+      // "Confirmar pagamento" do lojista), uma única vez por pedido.
+      for (const item of items) {
+        const snap = await getDoc(doc(db, "products", item.product.id));
+        const stock = (snap.data()?.stock as number) ?? 0;
+        if (!snap.exists() || stock < item.quantity) {
+          throw new Error(
+            `Estoque insuficiente para ${item.product.name}.`
+          );
         }
-      });
+      }
 
       const order: Omit<Order, "id"> = {
         code,
@@ -68,6 +67,7 @@ export default function CartPage() {
         status: "aguardando_pagamento",
         paidMarkedByCustomer: false,
         paymentProvider: "manual_pix",
+        stockDecremented: false,
         createdAt: Date.now(),
       };
       const ref = await addDoc(collection(db, "orders"), order);
@@ -104,7 +104,7 @@ export default function CartPage() {
   }
 
   return (
-    <>
+    <div className="page-enter">
       <h1>Carrinho</h1>
       {items.length === 0 ? (
         <div className="notice">
@@ -127,16 +127,48 @@ export default function CartPage() {
                 <tr key={i.product.id}>
                   <td>{i.product.name}</td>
                   <td>
-                    <input
-                      type="number"
-                      min={1}
-                      max={i.product.stock}
-                      value={i.quantity}
-                      onChange={(e) =>
-                        setQty(i.product.id, Number(e.target.value))
-                      }
-                      style={{ width: 70 }}
-                    />
+                    <div
+                      className="qty-stepper"
+                      role="group"
+                      aria-label={`Quantidade de ${i.product.name}`}
+                    >
+                      <button
+                        type="button"
+                        className="qty-btn"
+                        aria-label={
+                          i.quantity <= 1
+                            ? `Remover ${i.product.name} do carrinho`
+                            : "Diminuir quantidade"
+                        }
+                        title={
+                          i.quantity <= 1
+                            ? "Remover do carrinho"
+                            : "Diminuir quantidade"
+                        }
+                        onClick={() =>
+                          setQty(i.product.id, i.quantity - 1)
+                        }
+                      >
+                        −
+                      </button>
+                      <span aria-live="polite">{i.quantity}</span>
+                      <button
+                        type="button"
+                        className="qty-btn"
+                        aria-label="Aumentar quantidade"
+                        title={
+                          i.quantity >= i.product.stock
+                            ? `Estoque máximo: ${i.product.stock}`
+                            : "Aumentar quantidade"
+                        }
+                        disabled={i.quantity >= i.product.stock}
+                        onClick={() =>
+                          setQty(i.product.id, i.quantity + 1)
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
                   </td>
                   <td>{brl(i.product.price * i.quantity)}</td>
                   <td>
@@ -202,6 +234,6 @@ export default function CartPage() {
           </p>
         </>
       )}
-    </>
+    </div>
   );
 }
