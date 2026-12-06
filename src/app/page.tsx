@@ -55,17 +55,63 @@ export default function HomePage() {
   return (
     <>
       <section className="hero">
-        <h1 className="hero-title">Filipe Importados</h1>
-        <p className="hero-text">
-          Produtos importados com frete incluso no preço.
-        </p>
-        <p className="muted">
-          Grande variedade, praticamente todas as categorias. Pagamento via
-          Pix. Prazo de entrega: a combinar / confirmar com o lojista.
-        </p>
-        <a className="hero-button" href="#catalogo">
-          Ver produtos
-        </a>
+        <div className="hero-main">
+          <p className="hero-brand">
+            <span className="brand-logo hero-logo">FI</span> Filipe
+            Importados
+          </p>
+          <h1 className="hero-title">
+            Produtos importados com frete incluso
+          </h1>
+          <p className="hero-text">
+            Grande variedade • Pagamento via Pix • Entrega combinada
+          </p>
+          <ul className="hero-badges" aria-label="Vantagens">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" fill="#4d9fff" />
+                <path
+                  d="M8 12.5l2.5 2.5L16 9.5"
+                  stroke="#fff"
+                  strokeWidth="2"
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Frete incluso no preço
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <rect
+                  x="7"
+                  y="7"
+                  width="10"
+                  height="10"
+                  transform="rotate(45 12 12)"
+                  fill="#4d9fff"
+                />
+                <rect x="10.5" y="10.5" width="3" height="3" fill="#fff" />
+              </svg>
+              Pague com Pix
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 6h12v10H2z" fill="#4d9fff" />
+                <path d="M14 10h4l3.5 3.5V16h-7.5z" fill="#4d9fff" />
+                <circle cx="7" cy="18" r="1.8" fill="#fff" />
+                <circle cx="17" cy="18" r="1.8" fill="#fff" />
+              </svg>
+              Entrega em casa
+            </li>
+          </ul>
+        </div>
+        <aside className="hero-card">
+          <p className="hero-card-title">Confira o catálogo</p>
+          <a className="hero-button" href="#catalogo">
+            Ver produtos agora →
+          </a>
+        </aside>
       </section>
 
       <ul className="trust" aria-label="Vantagens da loja">

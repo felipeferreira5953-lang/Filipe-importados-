@@ -102,9 +102,17 @@ button.danger { background: var(--danger); }
 .shopee-button:hover { background: #d63d1e; }
 .whatsapp-button { background: #25d366; }
 .whatsapp-button:hover { background: #1da851; }
-.hero { background: linear-gradient(135deg, #eaf3ff 0%, #ffffff 55%, #dbeafe 100%); border: 1px solid var(--border); border-radius: 16px; padding: 32px 24px; margin: 20px 0 16px; text-align: center; }
-.hero-title { margin: 0 0 8px; font-size: 2rem; line-height: 1.15; color: var(--accent); }
-.hero-text { margin: 0 auto 8px; font-size: 1.15rem; font-weight: 600; max-width: 560px; }
+.hero { background: linear-gradient(135deg, #0a1626 0%, #10233d 55%, #123a6e 100%); border: 1px solid #24486e; border-radius: 16px; padding: 32px 28px; margin: 20px 0 16px; color: #eaf2ff; display: flex; gap: 24px; align-items: stretch; }
+.hero-main { flex: 1; min-width: 0; }
+.hero-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1.25rem; font-weight: 800; color: #4d9fff; }
+.hero-title { margin: 0 0 10px; font-size: 2rem; line-height: 1.15; color: #fff; text-transform: uppercase; letter-spacing: 0.5px; }
+.hero-text { margin: 0 0 16px; font-size: 1rem; font-weight: 600; color: #cfe3ff; }
+.hero-badges { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.hero-badges li { display: inline-flex; align-items: center; gap: 6px; background: #16304f; border: 1px solid #24486e; border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; font-weight: 600; color: #eaf2ff; }
+.hero-badges svg { flex-shrink: 0; }
+.hero-card { flex: 0 0 300px; background: #1d4e89; border: 1px solid #2f6db3; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+.hero-card-title { margin: 0; font-size: 1.25rem; font-weight: 800; color: #fff; text-transform: uppercase; letter-spacing: 0.5px; }
+.hero-card .hero-button { width: 100%; text-align: center; margin-top: 0; }
 .hero-button { display: inline-block; margin-top: 12px; padding: 12px 24px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
 .hero-button:hover { background: var(--accent-dark); }
 .trust { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
@@ -113,14 +121,14 @@ button.danger { background: var(--danger); }
 .pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; }
 .pill-active { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (max-width: 640px) {
-  .hero { padding: 24px 16px; }
-  .hero-title { font-size: 1.6rem; }
+  .hero { flex-direction: column; padding: 24px 16px; }
+  .hero-title { font-size: 1.5rem; }
+  .hero-brand { font-size: 1.1rem; }
+  .hero-card { flex: none; width: 100%; }
   .trust { grid-template-columns: repeat(2, 1fr); }
   .footer-inner { text-align: center; justify-content: center; }
 }
 @media (prefers-color-scheme: dark) {
-  .hero { background: linear-gradient(135deg, #16304f 0%, #10233d 55%, #0a1626 100%); }
-  .hero-title { color: var(--accent); }
   .product-card:hover { box-shadow: 0 8px 24px rgba(77, 159, 255, 0.22); }
 }
 .tabs { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
