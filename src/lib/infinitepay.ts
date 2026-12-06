@@ -35,7 +35,7 @@ import {
   doc,
   getDocs,
   query,
-  updateDoc,
+  runTransaction,
   where,
   type Firestore,
 } from "firebase/firestore";
@@ -238,16 +238,62 @@ export async function markOrderPaid(
     installments?: number;
   }
 ): Promise<void> {
-  const update: Record<string, unknown> = {
-    status: "pagamento_confirmado",
+  const patch: Record<string, unknown> = {
     paymentProvider: "infinitepay",
-    paymentConfirmedAt: Date.now(),
   };
   if (details.transaction_nsu)
-    update.infinitepayTransactionNsu = details.transaction_nsu;
-  if (details.slug) update.infinitepaySlug = details.slug;
-  if (details.capture_method) update.paymentMethod = details.capture_method;
+    patch.infinitepayTransactionNsu = details.transaction_nsu;
+  if (details.slug) patch.infinitepaySlug = details.slug;
+  if (details.capture_method) patch.paymentMethod = details.capture_method;
   if (typeof details.installments === "number")
-    update.installments = details.installments;
-  await updateDoc(doc(db, "orders", orderId), update);
+    patch.installments = details.installments;
+  await confirmPaymentAndDecrementStock(db, orderId, patch);
+}
+
+// Confirma o pagamento de um pedido E baixa o estoque, tudo numa
+// única transação — o estoque só baixa quando o pagamento é
+// confirmado, e uma única vez por pedido.
+//
+// Guarda contra dupla baixa: se o pedido já estiver com status
+// "pagamento_confirmado" (ex.: webhook e volta do cliente
+// confirmando ao mesmo tempo, ou um pedido antigo confirmado antes
+// desta mudança), não faz nada — o estoque daquele pedido já foi
+// baixado (ou foi baixado no checkout, no comportamento antigo).
+// Pedidos já existentes no Firestore não são alterados por aqui.
+export async function confirmPaymentAndDecrementStock(
+  db: Firestore,
+  orderId: string,
+  patch: Record<string, unknown>
+): Promise<"confirmed" | "already-confirmed"> {
+  return runTransaction(db, async (tx) => {
+    const orderRef = doc(db, "orders", orderId);
+    const orderSnap = await tx.get(orderRef);
+    if (!orderSnap.exists()) {
+      throw new Error("Pedido não encontrado.");
+    }
+    const order = orderSnap.data() as Omit<Order, "id">;
+    if (order.status === "pagamento_confirmado") {
+      return "already-confirmed" as const;
+    }
+
+    tx.update(orderRef, {
+      ...patch,
+      status: "pagamento_confirmado",
+      paymentConfirmedAt: Date.now(),
+      stockDecremented: true,
+    });
+
+    // Baixa o estoque dos itens do pedido. Se o estoque estiver
+    // menor que a quantidade (ex.: venda manual paralela), zera o
+    // produto em vez de deixar negativo — o pedido já foi pago,
+    // então a baixa não pode travar a confirmação.
+    for (const item of order.items ?? []) {
+      const productRef = doc(db, "products", item.productId);
+      const productSnap = await tx.get(productRef);
+      if (!productSnap.exists()) continue;
+      const stock = (productSnap.data()?.stock as number) ?? 0;
+      tx.update(productRef, { stock: Math.max(0, stock - item.quantity) });
+    }
+    return "confirmed" as const;
+  });
 }
