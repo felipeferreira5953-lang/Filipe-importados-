@@ -46,6 +46,15 @@ export type Order = {
   receiptFileName?: string;
   receiptNote?: string;
   createdAt: number;
+  // Pagamento automático via InfinitePay (Checkout Integrado).
+  // "manual_pix" = Pix manual com a chave do lojista (fallback).
+  paymentProvider?: "infinitepay" | "manual_pix";
+  infinitepayUrl?: string;
+  infinitepayTransactionNsu?: string;
+  infinitepaySlug?: string;
+  paymentConfirmedAt?: number;
+  paymentMethod?: string; // ex.: "pix" ou "credit_card" (capture_method)
+  installments?: number;
 };
 
 export type CartItem = {
