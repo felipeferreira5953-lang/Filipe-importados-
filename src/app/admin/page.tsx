@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
+import { uploadPhoto } from "@/lib/uploadPhoto";
 import { brl, whatsappLink } from "@/lib/format";
 import {
   ORDER_STATUS_LABELS,
@@ -42,6 +43,31 @@ export default function AdminPage() {
   });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Permite escolher a mesma foto de novo depois.
+    e.target.value = "";
+    if (!file) return;
+    setUploadingPhoto(true);
+    setPhotoError("");
+    setError("");
+    try {
+      const url = await uploadPhoto(file);
+      setForm((f) => ({ ...f, photoUrl: url }));
+      setSaved("Foto enviada.");
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error
+          ? err.message
+          : "Não consegui enviar a foto. Tente de novo."
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
 
   useEffect(() => {
     fetch("/api/admin/check")
@@ -264,6 +290,26 @@ export default function AdminPage() {
               />
             </label>
             <label>
+              Ou enviar foto do celular
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoUpload}
+                disabled={uploadingPhoto}
+              />
+            </label>
+            {uploadingPhoto ? <p className="muted">Enviando foto...</p> : null}
+            {photoError ? (
+              <p style={{ color: "var(--danger)" }}>{photoError}</p>
+            ) : null}
+            {form.photoUrl ? (
+              <img
+                src={form.photoUrl}
+                alt="Prévia da foto do produto"
+                style={{ maxWidth: 160, maxHeight: 160, borderRadius: 8 }}
+              />
+            ) : null}
+            <label>
               Descrição
               <textarea
                 value={form.description}
@@ -274,8 +320,12 @@ export default function AdminPage() {
             </label>
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
             {saved ? <p style={{ color: "var(--success)" }}>{saved}</p> : null}
-            <button type="submit">
-              {form.id ? "Salvar alterações" : "Cadastrar produto"}
+            <button type="submit" disabled={uploadingPhoto}>
+              {uploadingPhoto
+                ? "Enviando foto..."
+                : form.id
+                  ? "Salvar alterações"
+                  : "Cadastrar produto"}
             </button>
           </form>
 
