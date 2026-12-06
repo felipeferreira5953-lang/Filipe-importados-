@@ -45,33 +45,62 @@ export default function RootLayout({
                 </p>
               </div>
               <div className="footer-block">
-                <p>
+                <div className="footer-buttons">
                   {STORE.shopeeUrl ? (
-                    <>
-                      Nossa loja na Shopee:{" "}
-                      <a
-                        href={STORE.shopeeUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                    <a
+                      className="social-button shopee-button"
+                      href={STORE.shopeeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Nossa loja na Shopee"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="20"
+                        height="20"
+                        aria-hidden="true"
                       >
-                        {STORE.shopeeUrl}
-                      </a>
-                      <br />
-                    </>
+                        <path
+                          d="M5 8h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 8Z"
+                          fill="currentColor"
+                        />
+                        <path
+                          d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                        />
+                      </svg>
+                      Nossa loja na Shopee
+                    </a>
                   ) : null}
                   {STORE.whatsapp ? (
-                    <>
-                      WhatsApp da loja:{" "}
-                      <a
-                        href={`https://wa.me/${STORE.whatsapp}`}
-                        target="_blank"
-                        rel="noreferrer"
+                    <a
+                      className="social-button whatsapp-button"
+                      href={`https://wa.me/${STORE.whatsapp}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Falar no WhatsApp"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="20"
+                        height="20"
+                        aria-hidden="true"
                       >
-                        falar no WhatsApp
-                      </a>
-                    </>
+                        <path
+                          d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z"
+                          fill="currentColor"
+                        />
+                        <path
+                          d="M8.8 7.2c-.3 0-.7.1-.9.4-.3.4-.9 1-.9 2.2 0 1.2.9 2.4 1 2.6.1.2 1.7 2.7 4.2 3.7 2 .8 2.4.7 3.3.6.9-.1 1.7-.7 2-1.3.2-.6.2-1.2.2-1.3-.1-.1-.3-.2-.7-.4l-1.6-.8c-.4-.2-.7-.1-.9.2l-.7.8c-.2.2-.4.3-.8.1-.4-.2-1.6-.6-3-1.9-1.1-1-1.9-2.2-2.1-2.6-.2-.4 0-.5.2-.7l.7-.8c.2-.2.2-.4.1-.6L9.4 7.7c-.1-.3-.3-.5-.6-.5Z"
+                          fill="#25d366"
+                        />
+                      </svg>
+                      Falar no WhatsApp
+                    </a>
                   ) : null}
-                </p>
+                </div>
               </div>
               <div className="footer-block">
                 <p>
