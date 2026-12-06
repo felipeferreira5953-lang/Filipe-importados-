@@ -46,6 +46,7 @@ export default function AdminPage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
+  const [confirmingPaymentId, setConfirmingPaymentId] = useState<string | null>(null);
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -172,14 +173,51 @@ export default function AdminPage() {
   }
 
   async function setStatus(order: Order, status: OrderStatus) {
+    // Confirmar o pagamento passa pela rota do servidor, que marca
+    // o pedido como pago E baixa o estoque uma única vez. Qualquer
+    // outra mudança de status continua direta no Firestore.
+    if (
+      status === "pagamento_confirmado" &&
+      order.status !== "pagamento_confirmado"
+    ) {
+      await confirmPayment(order);
+      return;
+    }
     const db = getDb();
     if (!db) return;
     await updateDoc(doc(db, "orders", order.id), { status });
     loadAll();
   }
 
+  // Confirmação do Pix manual: o servidor marca o pedido como pago
+  // e baixa o estoque dos itens (uma única vez por pedido).
   async function confirmPayment(order: Order) {
-    await setStatus(order, "pagamento_confirmado");
+    setError("");
+    setSaved("");
+    setConfirmingPaymentId(order.id);
+    try {
+      const res = await fetch("/api/admin/confirm-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: order.id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setError(
+          data.error || "Não consegui confirmar o pagamento. Tente de novo."
+        );
+        return;
+      }
+      setSaved("Pagamento confirmado — estoque baixado.");
+    } catch {
+      setError("Não consegui confirmar o pagamento. Tente de novo.");
+    } finally {
+      setConfirmingPaymentId(null);
+      loadAll();
+    }
   }
 
   async function removeOrder(id: string) {
@@ -396,6 +434,7 @@ export default function AdminPage() {
         <>
           <h2>Pedidos</h2>
           {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+          {saved ? <p style={{ color: "var(--success)" }}>{saved}</p> : null}
           {orders.length === 0 ? (
             <p className="muted">Nenhum pedido ainda.</p>
           ) : null}
@@ -426,8 +465,13 @@ export default function AdminPage() {
                     : ""}
                 </p>
                 <div className="tabs">
-                  <button onClick={() => confirmPayment(o)}>
-                    Confirmar pagamento
+                  <button
+                    onClick={() => confirmPayment(o)}
+                    disabled={confirmingPaymentId === o.id}
+                  >
+                    {confirmingPaymentId === o.id
+                      ? "Confirmando..."
+                      : "Confirmar pagamento"}
                   </button>
                   <select
                     value={o.status}
