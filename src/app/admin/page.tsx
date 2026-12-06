@@ -45,6 +45,7 @@ export default function AdminPage() {
   const [saved, setSaved] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -179,6 +180,22 @@ export default function AdminPage() {
 
   async function confirmPayment(order: Order) {
     await setStatus(order, "pagamento_confirmado");
+  }
+
+  async function removeOrder(id: string) {
+    if (!confirm("Excluir este pedido?")) return;
+    const db = getDb();
+    if (!db) return;
+    setDeletingOrderId(id);
+    setError("");
+    try {
+      await deleteDoc(doc(db, "orders", id));
+      setOrders((list) => list.filter((o) => o.id !== id));
+    } catch {
+      setError("Não consegui excluir o pedido. Tente de novo.");
+    } finally {
+      setDeletingOrderId(null);
+    }
   }
 
   if (checking) return <p>Carregando...</p>;
@@ -378,6 +395,7 @@ export default function AdminPage() {
       {tab === "orders" && (
         <>
           <h2>Pedidos</h2>
+          {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
           {orders.length === 0 ? (
             <p className="muted">Nenhum pedido ainda.</p>
           ) : null}
@@ -436,6 +454,18 @@ export default function AdminPage() {
                       Falar com o cliente no WhatsApp
                     </button>
                   </a>
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => removeOrder(o.id)}
+                    disabled={deletingOrderId === o.id}
+                  >
+                    {deletingOrderId === o.id
+                      ? "Excluindo..."
+                      : "Excluir pedido"}
+                  </button>
                 </div>
               </div>
             </article>
