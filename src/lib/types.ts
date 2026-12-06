@@ -55,6 +55,9 @@ export type Order = {
   paymentConfirmedAt?: number;
   paymentMethod?: string; // ex.: "pix" ou "credit_card" (capture_method)
   installments?: number;
+  // Baixa de estoque: o estoque SÓ baixa quando o pagamento é
+  // confirmado (e uma única vez). Falso/absente = ainda não baixado.
+  stockDecremented?: boolean;
 };
 
 export type CartItem = {
