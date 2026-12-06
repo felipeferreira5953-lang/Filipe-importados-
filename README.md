@@ -23,7 +23,10 @@ produtos na área do lojista.
   (ex.: `FI-1234`) e vê só os pedidos dele
 - **Área do lojista** (link no rodapé, senha via variável de ambiente):
   - Aba **Produtos**: cadastrar ao vivo (foto por URL, nome, preço,
-    categoria, estoque), editar e excluir
+    categoria, estoque), editar e excluir. Também dá para **enviar a
+    foto do celular**: o botão "Enviar foto do celular" comprime a foto
+    (no máximo 1200px, JPEG) e sobe para o ImgBB, sem
+    precisar colar link nenhum — ver "Fotos dos produtos" abaixo
   - Aba **Pedidos**: confirmar pagamento, mudar status, falar com o
     cliente no WhatsApp
 - Cores branca e azul (fundo branco, detalhes azul-claro, botões e preços
@@ -52,6 +55,30 @@ produtos na área do lojista.
    `authDomain`, `projectId`, `storageBucket`, `messagingSenderId` e
    `appId`. São elas que vão para as variáveis `NEXT_PUBLIC_FIREBASE_*`.
 
+## Fotos dos produtos (botão "Enviar foto do celular", via ImgBB)
+
+Na área do lojista, o botão **"Enviar foto do celular"** sobe a foto
+direto para o ImgBB — não precisa colar link de foto. A foto é
+comprimida no navegador antes de subir (no máximo 1200px no lado
+maior, JPEG qualidade 0.8) e fica leve. O ImgBB foi escolhido porque
+o Firebase Storage exige conta de faturamento (plano Blaze, pago) e
+a loja está no plano gratuito, sem orçamento. Antes foi tentado o
+Imgur, mas o registro de app no Imgur falhou (a página de registro
+redireciona para a home do Imgur, sem gerar Client ID).
+
+Para funcionar, configure a variável de ambiente
+`NEXT_PUBLIC_IMGBB_API_KEY` na Vercel (Settings > Environment
+Variables) com a chave gratuita da API do ImgBB
+(https://api.imgbb.com/ — crie a conta grátis e clique em
+"Get API key") e faça o redeploy. Pronto: ao cadastrar
+um produto, escolha a foto do celular, aguarde "Enviando foto..." e
+a prévia aparece no formulário. O campo de URL continua existindo
+para quem preferir colar um link de imagem.
+
+> Sem o `NEXT_PUBLIC_IMGBB_API_KEY` configurado, o botão mostra
+> uma mensagem de erro em português e o cadastro por URL continua
+> funcionando normalmente.
+
 ## 2. Configurar as variáveis de ambiente
 
 Copie o arquivo de exemplo e preencha com os seus dados:
@@ -70,6 +97,7 @@ Preencha no `.env.local`:
 | `NEXT_PUBLIC_PIX_RECEIVER_NAME` | Nome no Pix (máx. 25 caracteres) |
 | `NEXT_PUBLIC_STORE_WHATSAPP` | Seu WhatsApp só com números, com DDI (ex.: `5581999999999`) |
 | `NEXT_PUBLIC_SHOPEE_URL` | Link da sua loja na Shopee |
+| `NEXT_PUBLIC_IMGBB_API_KEY` | Chave da API do ImgBB (para o botão "Enviar foto do celular") |
 | `ADMIN_PASSWORD` | Senha da área do lojista (escolha uma senha forte) |
 
 > **Nunca** commite o `.env.local` nem cole senhas/chaves em mensagens ou
@@ -151,7 +179,9 @@ npm start
   pública de produtos, criação de pedidos sem login e escrita liberada
   para o lojista. Quando a loja crescer, restrinja a escrita com
   Firebase Auth (ou Cloud Functions + Admin SDK) — ver o comentário no
-  próprio arquivo `firestore.rules`.
+  próprio arquivo `firestore.rules`. O botão de foto usa o ImgBB
+  (chave da API em `NEXT_PUBLIC_IMGBB_API_KEY`) — a foto enviada fica
+  pública no ImgBB, como qualquer foto hospedada lá.
 - Não colete CPF do cliente: o checkout não pede CPF, conforme o Felipe
   definiu.
 
@@ -167,6 +197,6 @@ src/
     admin/page.tsx        # área do lojista (Produtos / Pedidos)
     api/admin/            # login / check / logout do lojista
   lib/
-    firebase.ts  types.ts  format.ts  pix.ts  cart.tsx
+    firebase.ts  types.ts  format.ts  pix.ts  cart.tsx  uploadPhoto.ts
 firestore.rules  .env.example  TODO_MERCADO_PAGO.md
 ```
