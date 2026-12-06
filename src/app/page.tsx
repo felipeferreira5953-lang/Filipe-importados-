@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
@@ -8,11 +9,35 @@ import { brl } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
 export default function HomePage() {
-  const { add, count } = useCart();
+  const { add, count, items } = useCart();
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("todas");
+  // Feedback ao adicionar: o botão vira "Adicionado ✓" por um
+  // instante e depois a loja leva o cliente para o carrinho.
+  const [addedId, setAddedId] = useState<string | null>(null);
+  const goToCartTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
+    };
+  }, []);
+
+  function handleAdd(p: Product) {
+    // Se já tem no carrinho a quantidade máxima do estoque, não
+    // adiciona de novo (o carrinho já trava nesse limite).
+    const inCart = items.find((i) => i.product.id === p.id);
+    if (inCart && inCart.quantity >= p.stock) return;
+    add(p);
+    setAddedId(p.id);
+    if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
+    goToCartTimer.current = window.setTimeout(() => {
+      router.push("/carrinho");
+    }, 650);
+  }
 
   useEffect(() => {
     async function load() {
@@ -53,7 +78,7 @@ export default function HomePage() {
   });
 
   return (
-    <>
+    <div className="page-enter">
       <section className="hero">
         <div className="hero-main">
           <p className="hero-brand">
@@ -205,16 +230,20 @@ export default function HomePage() {
                 {p.stock > 0 ? `Estoque: ${p.stock}` : "Esgotado"}
               </p>
               <button
-                className="add-button"
+                className={
+                  addedId === p.id ? "add-button added" : "add-button"
+                }
                 disabled={p.stock <= 0}
-                onClick={() => add(p)}
+                onClick={() => handleAdd(p)}
               >
-                Adicionar ao carrinho
+                {addedId === p.id
+                  ? "Adicionado ✓"
+                  : "Adicionar ao carrinho"}
               </button>
             </div>
           </article>
         ))}
       </div>
-    </>
+    </div>
   );
 }
