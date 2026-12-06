@@ -39,7 +39,11 @@ service cloud.firestore {
       // Atualização: cliente marca "Já paguei" e lojista confirma
       // o pagamento / muda o status.
       allow update: if true;
-      allow delete: if false;
+      // Exclusão: só o lojista apaga pedidos, pelo botão
+      // "Excluir pedido" da área do lojista. Sem Firebase Auth
+      // nesta versão (MVP), a proteção é a senha do admin na
+      // interface — endurecer com Firebase Auth depois.
+      allow delete: if true;
     }
   }
 }
