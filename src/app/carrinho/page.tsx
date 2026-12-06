@@ -67,11 +67,34 @@ export default function CartPage() {
         total,
         status: "aguardando_pagamento",
         paidMarkedByCustomer: false,
+        paymentProvider: "manual_pix",
         createdAt: Date.now(),
       };
       const ref = await addDoc(collection(db, "orders"), order);
       void ref;
       clear();
+
+      // Pagamento automático via InfinitePay (Checkout Integrado):
+      // tenta criar o link e leva o cliente para pagar com Pix (0%)
+      // ou cartão em até 12x. Se o InfinitePay não estiver configurado
+      // ou falhar, NÃO trava o checkout — cai no Pix manual da
+      // página do pedido, como sempre funcionou.
+      try {
+        const res = await fetch("/api/infinitepay/create-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          url?: string;
+        };
+        if (res.ok && data.url) {
+          window.location.href = data.url;
+          return;
+        }
+      } catch {
+        // Cai no Pix manual abaixo.
+      }
       router.push(`/pedido/${code}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao criar o pedido.");
@@ -133,7 +156,10 @@ export default function CartPage() {
           <h2>Finalizar compra — sem criar conta</h2>
           <p className="muted">
             Não pedimos CPF. Só nome, WhatsApp e endereço para entregar direto
-            na sua casa. Pagamento via Pix (manual) na próxima tela.
+            na sua casa. O pagamento é via InfinitePay: Pix sem taxa ou
+            cartão em até 12x, com confirmação automática. Se o InfinitePay
+            não estiver configurado, o pedido cai no Pix manual na próxima
+            tela.
           </p>
           <form className="form-grid" onSubmit={checkout}>
             <label>
@@ -168,7 +194,7 @@ export default function CartPage() {
               </p>
             ) : null}
             <button type="submit" disabled={saving}>
-              {saving ? "Criando pedido..." : "Fechar pedido e pagar via Pix"}
+              {saving ? "Criando pedido..." : "Fechar pedido e pagar (Pix ou cartão)"}
             </button>
           </form>
           <p className="muted">
