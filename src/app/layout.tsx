@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import { CartProvider } from "@/lib/cart";
@@ -8,6 +8,21 @@ export const metadata: Metadata = {
   title: "Filipe Importados",
   description:
     "Loja Filipe Importados — grande variedade de produtos importados, com frete incluso no preço. Pagamento via Pix.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Filipe Importados",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b5ed7",
 };
 
 export default function RootLayout({
