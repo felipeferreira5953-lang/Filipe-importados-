@@ -15,6 +15,9 @@ export const metadata: Metadata = {
     "comprar importados",
     "Pix",
   ],
+  verification: {
+    google: "laFb06G8_-N6-DROWVe5obwoszBXbU0psA1K43wgLec",
+  },
   metadataBase: new URL("https://filipe-importados.vercel.app"),
   alternates: {
     canonical: "/",
