@@ -1,7 +1,14 @@
-# TODO — Mercado Pago (futuro, NÃO implementado nesta versão)
+# TODO — Mercado Pago (alternativa futura, NÃO implementado)
+
+> Em 2026-12-06 o Felipe escolheu o **InfinitePay** como pagamento
+> automático da loja (Pix 0% + cartão em até 12x, aceita CPF) e o
+> Mercado Pago foi preterido. A implementação do InfinitePay está em
+> `src/lib/infinitepay.ts` e nas rotas `src/app/api/infinitepay/*`.
+> Este arquivo fica só como referência, caso o Mercado Pago vire a
+> escolha no futuro.
 
 O Felipe pediu para **esquecer o Mercado Pago por agora**. Esta versão usa
-apenas **Pix manual**: o cliente paga com a chave Pix do lojista, marca
+**InfinitePay automático** e, como fallback, **Pix manual**: o cliente paga com a chave Pix do lojista, marca
 "Já paguei" e o lojista confirma o pagamento na área do lojista.
 
 Quando ele decidir ativar o Mercado Pago (recebimento na hora, Pix + cartão

@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Regras do Firestore — Filipe Importados (versão pública, Pix manual)
+// Regras do Firestore — Filipe Importados (versão pública, InfinitePay + Pix manual como fallback)
 //
 // Coleções:
 //   products — catálogo da loja (lido por todo mundo, escrito pelo lojista)

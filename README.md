@@ -5,12 +5,23 @@ Paraguai vendidos no Brasil. Frete já incluso no preço. Sem conta de
 cliente — no checkout o cliente informa só nome, WhatsApp e endereço de
 entrega (sem CPF).
 
-**Pagamento nesta versão: Pix MANUAL, sem Mercado Pago.**
-O cliente paga com a chave Pix do lojista, marca "Já paguei" (pode informar
-o comprovante) e avisa o lojista no WhatsApp. O lojista confirma o
-pagamento na área do lojista. A loja **não confirma o pagamento sozinha no
-banco** nesta versão. Para ativar a confirmação automática depois, ver
-`TODO_MERCADO_PAGO.md`.
+**Pagamento nesta versão: InfinitePay AUTOMÁTICO (Checkout Integrado),
+com Pix manual como fallback.**
+Depois de fechar o pedido, o cliente é levado para a página segura da
+InfinitePay e paga com **Pix (sem taxa, cai na hora)** ou **cartão em até
+12x**. A loja confirma o pagamento sozinha: a InfinitePay avisa pelo
+webhook e o cliente volta para a página do pedido, onde a confirmação é
+checada de novo na API da InfinitePay — o pedido só vira
+"Pagamento confirmado" quando a InfinitePay responder `paid: true`.
+O webhook não tem assinatura, por isso a loja nunca confia só nele.
+
+Se o InfinitePay não estiver configurado (sem `INFINITE_PAY_HANDLE`), o
+checkout cai no **Pix manual**: o cliente paga com a chave Pix do lojista,
+marca "Já paguei" (pode informar o comprovante) e avisa o lojista no
+WhatsApp. O lojista confirma o pagamento na área do lojista. Nesse modo a
+loja **não confirma o pagamento sozinha no banco**. Para ativar o
+automático, ver "Pagamento automático (InfinitePay)" abaixo. O Mercado
+Pago ficou só como alternativa futura — ver `TODO_MERCADO_PAGO.md`.
 
 **Catálogo começa VAZIO (0 produtos).** O lojista cadastra os primeiros
 produtos na área do lojista.
@@ -79,6 +90,36 @@ para quem preferir colar um link de imagem.
 > uma mensagem de erro em português e o cadastro por URL continua
 > funcionando normalmente.
 
+## Pagamento automático (InfinitePay)
+
+1. Crie a conta do lojista na InfinitePay (aceita CPF) em
+   [infinitepay.io](https://www.infinitepay.io).
+2. No app / conta web, em **Configurações do Checkout**, ligue
+   **"Habilitar checkout integrado"**.
+3. Na mesma tela, crie uma **API Key** (começa com `inchk_`, aparece
+   uma só vez — guarde em local seguro). Anote também a sua
+   **InfiniteTag** (o handle é ela sem o `$`).
+4. Configure no `.env.local` (e na Vercel, como **Secret**):
+   ```env
+   INFINITE_PAY_HANDLE=sua-tag-sem-o-cifrão
+   INFINITE_PAY_API_KEY=inchk_...
+   ```
+   Sem `INFINITE_PAY_HANDLE` a loja continua no Pix manual (fallback).
+   A API Key é opcional para o link básico, mas obrigatória para as
+   opções do checkout (pagamento único, etc.).
+5. Faça o redeploy. O plano de recebimento (na hora / 1 dia útil) é o
+   da sua conta InfinitePay — não é definido por pedido. Taxas a
+   confirmar no app: Pix 0% (cai na hora); cartão até 12x com as taxas
+   do plano da conta (à vista em 1 dia útil ~4,20%, na hora ~5,49%).
+6. Fluxo: checkout cria o pedido → a loja cria o link na InfinitePay
+   → o cliente paga na página da InfinitePay → volta para
+   `/pedido/FI-XXXX?retorno=infinitepay` (a página confere o pagamento
+   na API) e a InfinitePay também avisa pelo webhook
+   `/api/infinitepay/webhook` (o pedido só é liberado com `paid: true`).
+
+> Não há ambiente de testes na InfinitePay: o teste é uma compra real
+> de R$ 1,00, com estorno depois no app da InfinitePay.
+
 ## 2. Configurar as variáveis de ambiente
 
 Copie o arquivo de exemplo e preencha com os seus dados:
@@ -98,6 +139,8 @@ Preencha no `.env.local`:
 | `NEXT_PUBLIC_STORE_WHATSAPP` | Seu WhatsApp só com números, com DDI (ex.: `5581999999999`) |
 | `NEXT_PUBLIC_SHOPEE_URL` | Link da sua loja na Shopee |
 | `NEXT_PUBLIC_IMGBB_API_KEY` | Chave da API do ImgBB (para o botão "Enviar foto do celular") |
+| `INFINITE_PAY_HANDLE` | InfiniteTag do lojista sem o `$` (pagamento automático; servidor) |
+| `INFINITE_PAY_API_KEY` | Chave do Checkout Integrado da InfinitePay, começa com `inchk_` (servidor, Secret) |
 | `ADMIN_PASSWORD` | Senha da área do lojista (escolha uma senha forte) |
 
 > **Nunca** commite o `.env.local` nem cole senhas/chaves em mensagens ou
@@ -146,14 +189,24 @@ git push -u origin main
    teste (foto, nome, preço, categoria, estoque).
 2. Na vitrine, adicione o produto ao carrinho e finalize a compra com
    nome, WhatsApp e endereço de teste.
-3. Na página do pedido, confira o QR Code Pix e o código "copia e cola",
-   toque em **Já paguei** e avise no WhatsApp.
-4. Na área do lojista, aba **Pedidos**, confirme o pagamento e mude o
-   status.
+3. O checkout tenta criar o pagamento no InfinitePay e leva você para
+   a página da InfinitePay: pague com **Pix** (ou cartão) e volte para
+   a página do pedido — ela mostra "Confirmando pagamento..." e depois
+   "Pagamento confirmado!". Confira também na aba **Pedidos** da área
+   do lojista se o pedido virou "Pagamento confirmado".
+4. Se o InfinitePay não estiver configurado, a página do pedido mostra
+   o QR Code Pix manual e o código "copia e cola": toque em
+   **Já paguei** e avise no WhatsApp; na área do lojista, aba
+   **Pedidos**, confirme o pagamento e mude o status.
 5. Em **Meus pedidos**, digite o WhatsApp e o código do pedido
    (ex.: `FI-1234`) e confira se aparece só aquele pedido.
 6. Se tudo funcionar, exclua o produto e o pedido de teste e cadastre os
    produtos reais.
+
+> Teste do InfinitePay: não há ambiente de testes — faça uma compra
+> real de **R$ 1,00** (produto de teste com esse preço), confira se o
+> webhook e a volta do cliente marcam o pedido como pago, e depois
+> estorne o pagamento no app da InfinitePay.
 
 ## Rodar localmente (opcional)
 
@@ -182,6 +235,13 @@ npm start
   próprio arquivo `firestore.rules`. O botão de foto usa o ImgBB
   (chave da API em `NEXT_PUBLIC_IMGBB_API_KEY`) — a foto enviada fica
   pública no ImgBB, como qualquer foto hospedada lá.
+- As chaves do InfinitePay (`INFINITE_PAY_HANDLE`,
+  `INFINITE_PAY_API_KEY`) são variáveis de **servidor** e nunca vão
+  para o navegador. A API Key (`inchk_...`) só é usada nas rotas
+  `/api/infinitepay/*` e nunca aparece em logs ou respostas. O webhook
+  da InfinitePay **não tem assinatura**: por isso a loja sempre
+  confirma cada aviso em `/payment_check` (`paid: true`) antes de
+  liberar o pedido.
 - Não colete CPF do cliente: o checkout não pede CPF, conforme o Felipe
   definiu.
 
@@ -196,7 +256,9 @@ src/
     meus-pedidos/page.tsx # WhatsApp + código do pedido
     admin/page.tsx        # área do lojista (Produtos / Pedidos)
     api/admin/            # login / check / logout do lojista
+    api/infinitepay/      # create-link / webhook / check (InfinitePay)
   lib/
     firebase.ts  types.ts  format.ts  pix.ts  cart.tsx  uploadPhoto.ts
+    infinitepay.ts        # Checkout Integrado (só servidor)
 firestore.rules  .env.example  TODO_MERCADO_PAGO.md
 ```
