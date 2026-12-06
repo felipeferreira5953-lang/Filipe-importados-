@@ -67,12 +67,19 @@ button.danger { background: var(--danger); }
   max-width: 1020px; margin: 0 auto; padding: 14px 16px;
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
 }
-.brand { font-size: 1.35rem; font-weight: 800; color: var(--accent); text-decoration: none; }
+.brand { font-size: 1.35rem; font-weight: 800; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.brand-logo { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 1rem; font-weight: 800; letter-spacing: 0.5px; flex-shrink: 0; }
 .nav { display: flex; gap: 14px; margin-left: auto; align-items: center; flex-wrap: wrap; }
 .nav a { text-decoration: none; color: var(--text); font-weight: 600; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-top: 16px; }
 .card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
+.product-card { transition: box-shadow 0.2s ease, transform 0.2s ease; }
+.product-card:hover { box-shadow: 0 8px 24px rgba(11, 94, 215, 0.16); transform: translateY(-2px); }
 .card img { width: 100%; height: 180px; object-fit: cover; background: var(--surface-alt); }
+.product-photo { width: 100%; aspect-ratio: 1 / 1; height: auto; object-fit: cover; background: var(--surface-alt); }
+.product-photo-placeholder { width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--surface-alt); color: var(--muted); }
+.product-price { font-size: 1.35rem; }
+.add-button { width: 100%; margin-top: auto; }
 .card-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .price { color: var(--price); font-weight: 800; font-size: 1.15rem; }
 .muted { color: var(--muted); font-size: 0.9rem; }
@@ -85,6 +92,29 @@ button.danger { background: var(--danger); }
 .pix-box { background: var(--surface-alt); border: 1px dashed var(--accent); border-radius: 10px; padding: 14px; word-break: break-all; font-family: monospace; font-size: 0.85rem; }
 .footer { border-top: 1px solid var(--border); margin-top: 40px; padding: 24px 16px; text-align: center; color: var(--muted); }
 .footer a { color: var(--accent); }
+.footer-inner { max-width: 1020px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: center; align-items: flex-start; text-align: left; }
+.footer-block p { margin: 0 0 8px; }
+.hero { background: linear-gradient(135deg, #eaf3ff 0%, #ffffff 55%, #dbeafe 100%); border: 1px solid var(--border); border-radius: 16px; padding: 32px 24px; margin: 20px 0 16px; text-align: center; }
+.hero-title { margin: 0 0 8px; font-size: 2rem; line-height: 1.15; color: var(--accent); }
+.hero-text { margin: 0 auto 8px; font-size: 1.15rem; font-weight: 600; max-width: 560px; }
+.hero-button { display: inline-block; margin-top: 12px; padding: 12px 24px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+.hero-button:hover { background: var(--accent-dark); }
+.trust { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.trust-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 8px; text-align: center; font-size: 0.9rem; color: var(--text); }
+.pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; }
+.pill-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+@media (max-width: 640px) {
+  .hero { padding: 24px 16px; }
+  .hero-title { font-size: 1.6rem; }
+  .trust { grid-template-columns: repeat(2, 1fr); }
+  .footer-inner { text-align: center; justify-content: center; }
+}
+@media (prefers-color-scheme: dark) {
+  .hero { background: linear-gradient(135deg, #16304f 0%, #10233d 55%, #0a1626 100%); }
+  .hero-title { color: var(--accent); }
+  .product-card:hover { box-shadow: 0 8px 24px rgba(77, 159, 255, 0.22); }
+}
 .tabs { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
 .table { width: 100%; border-collapse: collapse; }
 .table th, .table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }

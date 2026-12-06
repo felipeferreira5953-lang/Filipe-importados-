@@ -54,12 +54,34 @@ export default function HomePage() {
 
   return (
     <>
-      <h1>Filipe Importados</h1>
-      <p className="muted">
-        Grande variedade, praticamente todas as categorias. Frete já incluso
-        no preço. Pagamento via Pix. Prazo de entrega: a combinar / confirmar
-        com o lojista.
-      </p>
+      <section className="hero">
+        <h1 className="hero-title">Filipe Importados</h1>
+        <p className="hero-text">
+          Produtos importados com frete incluso no preço.
+        </p>
+        <p className="muted">
+          Grande variedade, praticamente todas as categorias. Pagamento via
+          Pix. Prazo de entrega: a combinar / confirmar com o lojista.
+        </p>
+        <a className="hero-button" href="#catalogo">
+          Ver produtos
+        </a>
+      </section>
+
+      <ul className="trust" aria-label="Vantagens da loja">
+        <li className="trust-item">
+          <strong>Pagamento via Pix</strong>
+        </li>
+        <li className="trust-item">
+          <strong>Frete incluso</strong>
+        </li>
+        <li className="trust-item">
+          <strong>Entrega em casa</strong>
+        </li>
+        <li className="trust-item">
+          <strong>Pedido pelo WhatsApp</strong>
+        </li>
+      </ul>
 
       {!isFirebaseConfigured() && (
         <div className="warning">
@@ -69,7 +91,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="toolbar">
+      <div className="toolbar" id="catalogo">
         <input
           placeholder="Buscar produto..."
           value={search}
@@ -83,6 +105,22 @@ export default function HomePage() {
           ))}
         </select>
       </div>
+
+      {categories.length > 1 && (
+        <div className="pills" aria-label="Filtrar por categoria">
+          {categories.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={category === c ? "pill pill-active" : "pill"}
+              aria-pressed={category === c}
+              onClick={() => setCategory(c)}
+            >
+              {c === "todas" ? "Todas" : c}
+            </button>
+          ))}
+        </div>
+      )}
 
       <p className="muted">
         {loading
@@ -102,33 +140,26 @@ export default function HomePage() {
 
       <div className="grid">
         {filtered.map((p) => (
-          <article key={p.id} className="card">
+          <article key={p.id} className="card product-card">
             {p.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.photoUrl} alt={p.name} />
+              <img className="product-photo" src={p.photoUrl} alt={p.name} />
             ) : (
-              <div
-                style={{
-                  height: 180,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  background: "var(--surface-alt)",
-                  color: "var(--muted)",
-                }}
-              >
-                Sem foto
-              </div>
+              <div className="product-photo-placeholder">Sem foto</div>
             )}
             <div className="card-body">
               <span className="badge">{p.category}</span>
               <h2 style={{ margin: 0, fontSize: "1.05rem" }}>{p.name}</h2>
               {p.description ? <p className="muted">{p.description}</p> : null}
-              <p className="price">{brl(p.price)}</p>
+              <p className="price product-price">{brl(p.price)}</p>
               <p className="muted">
                 {p.stock > 0 ? `Estoque: ${p.stock}` : "Esgotado"}
               </p>
-              <button disabled={p.stock <= 0} onClick={() => add(p)}>
+              <button
+                className="add-button"
+                disabled={p.stock <= 0}
+                onClick={() => add(p)}
+              >
                 Adicionar ao carrinho
               </button>
             </div>

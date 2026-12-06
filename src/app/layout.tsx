@@ -22,6 +22,9 @@ export default function RootLayout({
           <header className="header">
             <div className="header-inner">
               <Link className="brand" href="/">
+                <span className="brand-logo" aria-hidden="true">
+                  FI
+                </span>
                 Filipe Importados
               </Link>
               <nav className="nav">
@@ -33,36 +36,49 @@ export default function RootLayout({
           </header>
           <main className="container">{children}</main>
           <footer className="footer">
-            <p>
-              <strong>Filipe Importados</strong> — frete já incluso no preço.
-              Prazo de entrega: a combinar / confirmar com o lojista.
-            </p>
-            <p>
-              {STORE.shopeeUrl ? (
-                <>
-                  Nossa loja na Shopee:{" "}
-                  <a href={STORE.shopeeUrl} target="_blank" rel="noreferrer">
-                    {STORE.shopeeUrl}
-                  </a>
-                  <br />
-                </>
-              ) : null}
-              {STORE.whatsapp ? (
-                <>
-                  WhatsApp da loja:{" "}
-                  <a
-                    href={`https://wa.me/${STORE.whatsapp}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    falar no WhatsApp
-                  </a>
-                </>
-              ) : null}
-            </p>
-            <p>
-              <Link href="/admin">Área do lojista</Link>
-            </p>
+            <div className="footer-inner">
+              <div className="footer-block">
+                <p>
+                  <strong>Filipe Importados</strong> — frete já incluso no
+                  preço. Prazo de entrega: a combinar / confirmar com o
+                  lojista.
+                </p>
+              </div>
+              <div className="footer-block">
+                <p>
+                  {STORE.shopeeUrl ? (
+                    <>
+                      Nossa loja na Shopee:{" "}
+                      <a
+                        href={STORE.shopeeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {STORE.shopeeUrl}
+                      </a>
+                      <br />
+                    </>
+                  ) : null}
+                  {STORE.whatsapp ? (
+                    <>
+                      WhatsApp da loja:{" "}
+                      <a
+                        href={`https://wa.me/${STORE.whatsapp}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        falar no WhatsApp
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              <div className="footer-block">
+                <p>
+                  <Link href="/admin">Área do lojista</Link>
+                </p>
+              </div>
+            </div>
           </footer>
         </CartProvider>
       </body>
