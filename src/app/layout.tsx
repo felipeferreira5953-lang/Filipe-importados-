@@ -5,9 +5,44 @@ import { CartProvider } from "@/lib/cart";
 import { STORE } from "@/lib/firebase";
 
 export const metadata: Metadata = {
-  title: "Filipe Importados",
+  title: "Filipe Importados | Produtos importados com frete incluso",
   description:
-    "Loja Filipe Importados — grande variedade de produtos importados, com frete incluso no preço. Pagamento via Pix.",
+    "Loja de produtos importados com frete incluso no preço. Pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+  keywords: [
+    "Filipe Importados",
+    "produtos importados",
+    "loja de importados",
+    "comprar importados",
+    "Pix",
+  ],
+  metadataBase: new URL("https://filipe-importados.vercel.app"),
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Filipe Importados | Produtos importados com frete incluso",
+    description:
+      "Loja de produtos importados com frete incluso no preço. Pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+    url: "https://filipe-importados.vercel.app",
+    siteName: "Filipe Importados",
+    locale: "pt_BR",
+    type: "website",
+    images: [
+      {
+        url: "/icons/icon-512.png",
+        width: 512,
+        height: 512,
+        alt: "Filipe Importados",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "Filipe Importados | Produtos importados com frete incluso",
+    description:
+      "Loja de produtos importados com frete incluso no preço. Pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+    images: ["/icons/icon-512.png"],
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
