@@ -26,6 +26,9 @@ export default function OrderPage({ params }: { params: { code: string } }) {
   const [receiptName, setReceiptName] = useState("");
   const [paid, setPaid] = useState(false);
   const [error, setError] = useState("");
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [paymentCheckError, setPaymentCheckError] = useState("");
 
   useEffect(() => {
     async function load() {
@@ -36,7 +39,55 @@ export default function OrderPage({ params }: { params: { code: string } }) {
       );
       const docSnap = snap.docs[0];
       if (docSnap) {
-        setOrder({ id: docSnap.id, ...(docSnap.data() as Omit<Order, "id">) });
+        const loaded: Order = {
+          id: docSnap.id,
+          ...(docSnap.data() as Omit<Order, "id">),
+        };
+        setOrder(loaded);
+
+        // Volta do InfinitePay: o cliente pagou na página deles e
+        // voltou com ?retorno=infinitepay&transaction_nsu=...&slug=...
+        // Confere o pagamento na API (o servidor só marca como pago
+        // quando a InfinitePay responder paid: true).
+        const params = new URLSearchParams(window.location.search);
+        if (
+          params.get("retorno") === "infinitepay" &&
+          params.get("transaction_nsu") &&
+          params.get("slug")
+        ) {
+          setConfirmingPayment(true);
+          try {
+            const res = await fetch("/api/infinitepay/check", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                code,
+                transaction_nsu: params.get("transaction_nsu"),
+                slug: params.get("slug"),
+              }),
+            });
+            const data = (await res.json().catch(() => ({}))) as {
+              paid?: boolean;
+              error?: string;
+            };
+            if (res.ok && data.paid) {
+              setPaymentConfirmed(true);
+              setOrder((prev) =>
+                prev ? { ...prev, status: "pagamento_confirmado" } : prev
+              );
+            } else if (!res.ok) {
+              setPaymentCheckError(
+                data.error || "Não foi possível confirmar o pagamento ainda."
+              );
+            }
+          } catch {
+            setPaymentCheckError(
+              "Não foi possível confirmar o pagamento ainda."
+            );
+          } finally {
+            setConfirmingPayment(false);
+          }
+        }
       }
       setLoading(false);
     }
@@ -103,17 +154,58 @@ export default function OrderPage({ params }: { params: { code: string } }) {
         <span className="price">{brl(order.total)}</span> (frete incluso)
       </p>
 
-      <h2>Pagar via Pix (manual)</h2>
+      <h2>Pagar com Pix ou cartão (InfinitePay)</h2>
+      <div className="notice">
+        <p>
+          <strong>Pagamento automático:</strong> você paga com Pix (sem taxa)
+          ou cartão em até 12x na página segura da InfinitePay, e a loja
+          confirma o pagamento sozinha — sem precisar mandar comprovante.
+          O dinheiro do Pix cai na hora na conta do lojista.
+        </p>
+        {confirmingPayment ? (
+          <p>
+            <strong>Confirmando pagamento...</strong> Aguarde um instante.
+          </p>
+        ) : null}
+        {paymentConfirmed || order.status === "pagamento_confirmado" ? (
+          <p>
+            <strong>Pagamento confirmado!</strong> Obrigado pela compra.
+            {order.installments && order.installments > 1
+              ? ` Parcelado em ${order.installments}x.`
+              : null}
+          </p>
+        ) : null}
+        {paymentCheckError ? (
+          <p style={{ color: "var(--danger)" }}>{paymentCheckError}</p>
+        ) : null}
+      </div>
+
+      {order.infinitepayUrl && order.status === "aguardando_pagamento" ? (
+        <p>
+          <a href={order.infinitepayUrl}>
+            <button type="button">Pagar com Pix ou cartão (InfinitePay)</button>
+          </a>
+        </p>
+      ) : order.status === "aguardando_pagamento" ? (
+        <p className="muted">
+          O link de pagamento do InfinitePay não foi gerado para este pedido
+          (pagamento automático ainda não configurado pelo lojista). Use o
+          Pix manual abaixo.
+        </p>
+      ) : null}
+
+      <h2>Ou pagar via Pix manual</h2>
       <div className="notice">
         <p>
           <strong>Como funciona:</strong> pague com a chave Pix abaixo. A loja{" "}
           <strong>não confirma o pagamento sozinha no banco</strong> nesta
-          versão — depois de pagar, toque em “Já paguei” e avise o lojista no
+          opção — depois de pagar, toque em “Já paguei” e avise o lojista no
           WhatsApp. O lojista confirma o pagamento na área dele.
         </p>
         <p className="muted">
-          TODO futuro: confirmação automática com Mercado Pago — ver
-          TODO_MERCADO_PAGO.md.
+          O pagamento automático é via InfinitePay (acima). O Pix manual
+          continua como alternativa quando o InfinitePay não estiver
+          configurado.
         </p>
       </div>
 
