@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import type { CartItem, Product } from "./types";
 
 type CartContextValue = {
@@ -92,4 +93,21 @@ export function useCart(): CartContextValue {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error("useCart deve ser usado dentro de CartProvider");
   return ctx;
+}
+
+// Link "Carrinho" do topo da loja, com o contador de itens.
+// O selo usa key={count}: toda vez que a quantidade muda ele é
+// remontado e a animação de pulso (CSS .cart-badge) toca de novo.
+export function CartLink() {
+  const { count } = useCart();
+  return (
+    <Link href="/carrinho">
+      Carrinho
+      {count > 0 ? (
+        <span key={count} className="cart-badge" aria-label={`${count} item(ns) no carrinho`}>
+          {count}
+        </span>
+      ) : null}
+    </Link>
+  );
 }
