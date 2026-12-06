@@ -79,7 +79,8 @@ export default function HomePage() {
                   strokeLinejoin="round"
                 />
               </svg>
-              Frete incluso no preço
+              <span className="hero-badge-full">Frete incluso no preço</span>
+              <span className="hero-badge-short">Frete incluso</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -93,7 +94,8 @@ export default function HomePage() {
                 />
                 <rect x="10.5" y="10.5" width="3" height="3" fill="#fff" />
               </svg>
-              Pague com Pix
+              <span className="hero-badge-full">Pague com Pix</span>
+              <span className="hero-badge-short">Pague com Pix</span>
             </li>
             <li>
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -102,7 +104,8 @@ export default function HomePage() {
                 <circle cx="7" cy="18" r="1.8" fill="#fff" />
                 <circle cx="17" cy="18" r="1.8" fill="#fff" />
               </svg>
-              Entrega em casa
+              <span className="hero-badge-full">Entrega em casa</span>
+              <span className="hero-badge-short">Entrega em casa</span>
             </li>
           </ul>
         </div>

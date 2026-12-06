@@ -110,6 +110,7 @@ button.danger { background: var(--danger); }
 .hero-badges { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
 .hero-badges li { display: inline-flex; align-items: center; gap: 6px; background: #16304f; border: 1px solid #24486e; border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; font-weight: 600; color: #eaf2ff; }
 .hero-badges svg { flex-shrink: 0; }
+.hero-badge-short { display: none; }
 .hero-card { flex: 0 0 300px; background: #1d4e89; border: 1px solid #2f6db3; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
 .hero-card-title { margin: 0; font-size: 1.25rem; font-weight: 800; color: #fff; text-transform: uppercase; letter-spacing: 0.5px; }
 .hero-card .hero-button { width: 100%; text-align: center; margin-top: 0; }
@@ -121,10 +122,46 @@ button.danger { background: var(--danger); }
 .pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; }
 .pill-active { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (max-width: 640px) {
-  .hero { flex-direction: column; padding: 24px 16px; }
-  .hero-title { font-size: 1.5rem; }
-  .hero-brand { font-size: 1.1rem; }
-  .hero-card { flex: none; width: 100%; }
+  /* Banner pensado para o celular: tudo centralizado, compacto e sem
+     estourar a largura da tela. No computador nada disto se aplica. */
+  .hero {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 16px;
+    padding: 20px 16px 18px;
+    margin: 12px 0;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .hero-main { width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .hero-brand { justify-content: center; font-size: 1.05rem; margin-bottom: 10px; }
+  .hero-logo { width: 34px; height: 34px; font-size: 0.9rem; }
+  .hero-title { font-size: 1.35rem; line-height: 1.18; letter-spacing: 0.3px; margin-bottom: 8px; }
+  .hero-text { font-size: 0.88rem; line-height: 1.45; margin-bottom: 14px; }
+  .hero-badges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .hero-badges li {
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    gap: 4px;
+    padding: 7px 4px;
+    font-size: 0.7rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .hero-badges svg { width: 13px; height: 13px; }
+  .hero-badge-full { display: none; }
+  .hero-badge-short { display: inline; }
+  .hero-card { flex: none; width: 100%; padding: 16px; gap: 10px; }
+  .hero-card-title { font-size: 1.05rem; }
+  .hero-card .hero-button { width: 100%; padding: 11px 16px; font-size: 0.95rem; margin-top: 0; }
   .trust { grid-template-columns: repeat(2, 1fr); }
   .footer-inner { text-align: center; justify-content: center; }
 }
