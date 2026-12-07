@@ -57,14 +57,25 @@ export async function POST(req: Request) {
   }
 
   const origin = new URL(req.url).origin;
+  // O total do pedido já inclui o frete (produtos + frete). O frete
+  // vai como um item separado no checkout, para o cliente ver o que
+  // está pagando e o valor total bater com o pedido.
+  const items = order.items.map((item) => ({
+    description: item.name.slice(0, 200),
+    price: Math.round(item.price * 100), // reais -> centavos
+    quantity: item.quantity,
+  }));
+  if (order.freight && order.freight > 0) {
+    items.push({
+      description: `Frete (${order.freightRegion ?? "entrega"})`,
+      price: Math.round(order.freight * 100),
+      quantity: 1,
+    });
+  }
   try {
     const { url } = await createCheckoutLink({
       order_nsu: order.code,
-      items: order.items.map((item) => ({
-        description: item.name.slice(0, 200),
-        price: Math.round(item.price * 100), // reais -> centavos
-        quantity: item.quantity,
-      })),
+      items,
       redirect_url: `${origin}/pedido/${order.code}?retorno=infinitepay`,
       webhook_url: `${origin}/api/infinitepay/webhook`,
       customer: {
