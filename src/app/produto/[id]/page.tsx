@@ -1,0 +1,262 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { doc, getDoc } from "firebase/firestore";
+import { getDb, isFirebaseConfigured } from "@/lib/firebase";
+import { useCart } from "@/lib/cart";
+import { brl } from "@/lib/format";
+import type { Product, Review } from "@/lib/types";
+import { averageOf, loadReviews, submitReview } from "@/lib/reviews";
+import { Stars } from "@/lib/Stars";
+
+// Página do produto: foto, preço, avaliações e formulário p/
+// o cliente avaliar. A avaliação com WhatsApp de um pedido pago
+// ganha o selo "Compra verificada".
+export default function ProductPage() {
+  const params = useParams();
+  const id = String(params.id || "");
+  const router = useRouter();
+  const { add, items } = useCart();
+
+  const [product, setProduct] = useState<Product | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [added, setAdded] = useState(false);
+  const goToCartTimer = useRef<number | null>(null);
+
+  const [name, setName] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
+  const [formMsg, setFormMsg] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    async function load() {
+      const db = getDb();
+      if (!db || !isFirebaseConfigured()) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, "products", id));
+        if (!snap.exists()) {
+          setNotFound(true);
+        } else {
+          setProduct({ id: snap.id, ...(snap.data() as Omit<Product, "id">) });
+          setReviews(await loadReviews(db, id));
+        }
+      } catch {
+        setNotFound(true);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [id]);
+
+  function handleAdd() {
+    if (!product) return;
+    const inCart = items.find((i) => i.product.id === product.id);
+    if (inCart && inCart.quantity >= product.stock) return;
+    add(product);
+    setAdded(true);
+    if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
+    goToCartTimer.current = window.setTimeout(() => {
+      router.push("/carrinho");
+    }, 650);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormMsg("");
+    setSending(true);
+    const res = await submitReview({
+      productId: id,
+      name,
+      whatsapp: whatsapp || undefined,
+      rating,
+      comment,
+    });
+    setSending(false);
+    if (!res.ok) {
+      setFormMsg(res.error || "Não foi possível enviar a avaliação.");
+      return;
+    }
+    setFormMsg(
+      res.verified
+        ? "Avaliação enviada! Obrigado — marcada como compra verificada ✓"
+        : "Avaliação enviada! Obrigado."
+    );
+    setComment("");
+    const db = getDb();
+    if (db) setReviews(await loadReviews(db, id));
+  }
+
+  if (loading) return <p className="muted">Carregando produto...</p>;
+  if (notFound || !product) {
+    return (
+      <div className="notice">
+        <strong>Produto não encontrado.</strong>
+        <p>
+          <a href="/">Voltar para a loja</a>
+        </p>
+      </div>
+    );
+  }
+
+  const { avg, count } = averageOf(reviews);
+
+  return (
+    <div className="page-enter">
+      <p>
+        <a href="/">← Voltar para a loja</a>
+      </p>
+      <div className="product-detail">
+        {product.photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            className="product-detail-photo"
+            src={product.photoUrl}
+            alt={product.name}
+          />
+        ) : (
+          <div className="product-photo-placeholder">Sem foto</div>
+        )}
+        <div className="product-detail-info">
+          <span className="badge">{product.category}</span>{" "}
+          {product.freeShipping ? (
+            <span className="badge badge-free">Frete grátis</span>
+          ) : null}
+          <h1 style={{ margin: "8px 0", fontSize: "1.4rem" }}>
+            {product.name}
+          </h1>
+          {count > 0 ? (
+            <p style={{ margin: "4px 0" }}>
+              <Stars value={avg} count={count} />
+            </p>
+          ) : (
+            <p className="muted" style={{ margin: "4px 0" }}>
+              Sem avaliações ainda — seja o primeiro a avaliar!
+            </p>
+          )}
+          {product.description ? (
+            <p className="muted">{product.description}</p>
+          ) : null}
+          <p className="price product-price">{brl(product.price)}</p>
+          <p className="muted">
+            {product.stock > 0 ? `Estoque: ${product.stock}` : "Esgotado"}
+          </p>
+          <button
+            className={added ? "add-button added" : "add-button"}
+            disabled={product.stock <= 0}
+            onClick={handleAdd}
+          >
+            {added ? "Adicionado ✓" : "Adicionar ao carrinho"}
+          </button>
+          <p className="muted">
+            Prazo de entrega: confirmamos no seu WhatsApp após a compra.
+          </p>
+        </div>
+      </div>
+
+      <section className="reviews">
+        <h2>
+          Avaliações {count > 0 ? `(${count})` : ""}
+        </h2>
+        {reviews.length === 0 ? (
+          <p className="muted">
+            Nenhuma avaliação ainda. Comprou este produto? Conte o que
+            achou — sua opinião ajuda outros clientes.
+          </p>
+        ) : (
+          <ul className="review-list">
+            {reviews.map((r) => (
+              <li key={r.id} className="review-item">
+                <p className="review-head">
+                  <strong>{r.name}</strong>{" "}
+                  <Stars value={r.rating} size="0.9rem" />
+                  {r.verified ? (
+                    <span className="badge badge-verified">
+                      Compra verificada ✓
+                    </span>
+                  ) : null}
+                </p>
+                <p className="review-comment">{r.comment}</p>
+                <p className="muted review-date">
+                  {new Date(r.createdAt).toLocaleDateString("pt-BR")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h3>Deixe sua avaliação</h3>
+        <form className="form-grid review-form" onSubmit={handleSubmit}>
+          <label>
+            Seu nome
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={50}
+              placeholder="Ex.: Maria"
+            />
+          </label>
+          <label>
+            WhatsApp da compra (opcional)
+            <input
+              value={whatsapp}
+              onChange={(e) => setWhatsapp(e.target.value)}
+              inputMode="tel"
+              placeholder="Só p/ confirmar que você comprou"
+            />
+          </label>
+          <label>
+            Sua nota
+            <span className="star-picker" role="radiogroup" aria-label="Nota">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={
+                    n <= rating ? "star-picked" : "star-unpicked"
+                  }
+                  aria-label={`${n} ${n === 1 ? "estrela" : "estrelas"}`}
+                  aria-checked={n === rating}
+                  role="radio"
+                  onClick={() => setRating(n)}
+                >
+                  ★
+                </button>
+              ))}
+            </span>
+          </label>
+          <label>
+            Seu comentário
+            <textarea
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              required
+              maxLength={500}
+              rows={3}
+              placeholder="O que você achou do produto?"
+            />
+          </label>
+          <button type="submit" disabled={sending}>
+            {sending ? "Enviando..." : "Enviar avaliação"}
+          </button>
+          {formMsg ? <p className="muted">{formMsg}</p> : null}
+        </form>
+      </section>
+    </div>
+  );
+}
