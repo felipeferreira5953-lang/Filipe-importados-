@@ -76,6 +76,13 @@ export default function MyOrdersPage() {
             <p>
               Total: <span className="price">{brl(o.total)}</span>
             </p>
+            {typeof o.freight === "number" ? (
+              <p className="muted">
+                Produtos: {brl(o.total - o.freight)} + Frete
+                {o.freightRegion ? ` (${o.freightRegion})` : ""}:{" "}
+                {brl(o.freight)}
+              </p>
+            ) : null}
             <ul>
               {o.items.map((i, idx) => (
                 <li key={idx}>
