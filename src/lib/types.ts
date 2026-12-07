@@ -1,3 +1,14 @@
+/** Tamanho do produto para o frete por tamanho: P = pequeno,
+ *  M = médio, G = grande. O frete cobrado no pedido é o do MAIOR
+ *  produto do carrinho (que não tenha frete grátis). */
+export type ProductSize = "P" | "M" | "G";
+
+export const PRODUCT_SIZE_LABELS: Record<ProductSize, string> = {
+  P: "Pequeno",
+  M: "Médio",
+  G: "Grande",
+};
+
 export type Product = {
   id: string;
   name: string;
@@ -6,6 +17,8 @@ export type Product = {
   stock: number;
   photoUrl?: string;
   description?: string;
+  // Tamanho para o frete por tamanho (P/M/G). Sem o campo, vale "P".
+  size?: ProductSize;
   // Frete grátis: produto de fornecedor do Paraguai em que o lojista
   // não paga frete. Se TODOS os itens do carrinho forem assim, o
   // pedido não cobra frete; produto sem o campo cobra normalmente.
