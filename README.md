@@ -137,6 +137,11 @@ R$ 24; Médio — Nordeste R$ 25, Sudeste R$ 12, Sul R$ 18,
 Centro-Oeste R$ 25, Norte R$ 36; Grande — Nordeste R$ 44, Sudeste
 R$ 28, Sul R$ 33, Centro-Oeste R$ 42, Norte R$ 64.
 
+O tamanho é detectado sozinho no cadastro do produto, pelo peso e
+pelas medidas: pequeno até 0,5 kg e 25 cm no maior lado; médio até
+2 kg e 45 cm; grande acima disso. O lojista pode mudar o tamanho no
+campo "Tamanho" se quiser.
+
 No checkout o cliente digita o CEP; a loja consulta o ViaCEP
 (gratuito, sem chave) para descobrir a cidade/UF, acha a região e
 soma o frete da tabela ao total do pedido. Se o ViaCEP falhar, o
