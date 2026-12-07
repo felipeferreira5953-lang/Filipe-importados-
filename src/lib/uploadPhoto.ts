@@ -1,23 +1,39 @@
-// Upload de foto do produto para o ImgBB.
+// Upload de foto do produto para o Postimages (grátis, sem conta).
 // A foto é comprimida/redimensionada no navegador (canvas) antes de
 // subir, para ficar leve: no máximo 1200px no lado maior, JPEG
-// qualidade 0.8. O arquivo vai para o ImgBB via API
-// (POST https://api.imgbb.com/1/upload?key=API_KEY, com a chave da
-// variável NEXT_PUBLIC_IMGBB_API_KEY) e a função devolve o link
-// público da imagem (data.url / data.display_url), que é salvo no
-// campo photoUrl do produto no Firestore.
+// qualidade 0.8. O arquivo vai para o Postimages (POST
+// https://postimages.org/json, o mesmo endereço que o próprio site
+// usa para subir fotos) e a função devolve o link direto da imagem
+// (https://i.postimg.cc/...), que é salvo no campo photoUrl do
+// produto no Firestore.
 //
-// Por que ImgBB e não Firebase Storage: o Firebase Storage exige
+// Por que Postimages e não Firebase Storage: o Firebase Storage exige
 // conta de faturamento (plano Blaze, pago) e o Felipe está sem
-// orçamento — o ImgBB tem upload gratuito e não precisa de
-// faturamento. O Imgur foi tentado antes, mas o registro de app no
-// Imgur falhou (a página api.imgur.com/oauth2/addclient redireciona
-// para a home, sem Client ID), por isso a troca para o ImgBB, que
-// gera a chave de API grátis em https://api.imgbb.com/ ("Get API key").
+// orçamento — o Postimages tem upload gratuito, sem conta e sem
+// chave de API. Antes foi usado o ImgBB, mas os uploads dele
+// pararam de funcionar em 2026-12-07 (erro "Internal upload error"
+// código 111 em todos os caminhos: API, site e celular), por isso a
+// troca. O Imgur foi tentado antes, mas o registro de app no Imgur
+// falhou (a página api.imgur.com/oauth2/addclient redireciona para
+// a home, sem Client ID).
+//
+// Como funciona: o envio usa os mesmos campos que o site do
+// Postimages envia (token anônimo público, optsize, expire,
+// session_upload, numfiles, upload_session e o arquivo). A resposta
+// traz o link da página da imagem (postimg.cc/...); o link direto
+// (i.postimg.cc/...) é lido da página pela rota da própria loja
+// /api/postimages-direct, porque o navegador não consegue ler a
+// página direto (o site não libera isso para outros sites). Fotos
+// enviadas nunca expiram por inatividade no Postimages.
 
 const MAX_SIDE_PX = 1200;
 const JPEG_QUALITY = 0.8;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB (antes da compressão)
+
+// Token anônimo público usado pelo próprio site do Postimages para
+// uploads sem conta (o mesmo que bibliotecas abertas usam). Não é
+// uma chave secreta nem pertence a nenhuma conta.
+const POSTIMAGES_TOKEN = "61aa06d6116f7331ad7b2ba9c7fb707ec9b182e8";
 
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -59,6 +75,15 @@ function compressToJpeg(img: HTMLImageElement): Promise<Blob> {
   });
 }
 
+function randomSession(): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  for (let i = 0; i < 32; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
 export async function uploadPhoto(file: File): Promise<string> {
   if (!file.type.startsWith("image/")) {
     throw new Error("Escolha um arquivo de imagem (foto).");
@@ -66,47 +91,60 @@ export async function uploadPhoto(file: File): Promise<string> {
   if (file.size > MAX_FILE_BYTES) {
     throw new Error("Essa foto é muito grande (limite de 10 MB).");
   }
-  const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "A chave da API do ImgBB não está configurada. Configure a variável NEXT_PUBLIC_IMGBB_API_KEY na Vercel (Settings > Environment Variables) e faça o redeploy."
-    );
-  }
   try {
     const img = await loadImage(file);
     const blob = await compressToJpeg(img);
     const formData = new FormData();
-    formData.append("image", blob, "foto.jpg");
-    const res = await fetch(
-      `https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        body: formData,
-      }
-    );
+    formData.append("token", POSTIMAGES_TOKEN);
+    formData.append("optsize", "0");
+    formData.append("expire", "0");
+    formData.append("session_upload", String(Date.now()));
+    formData.append("numfiles", "1");
+    formData.append("upload_session", randomSession());
+    formData.append("file", blob, "foto.jpg");
+    formData.append("gallery", "");
+    const res = await fetch("https://postimages.org/json", {
+      method: "POST",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      body: formData,
+    });
     const json = (await res.json()) as {
-      success?: boolean;
-      data?: { url?: string; display_url?: string };
+      url?: string;
+      image?: string;
       error?: { message?: string };
     };
-    const link = json.data?.url || json.data?.display_url;
-    if (!res.ok || !json.success || !link) {
+    const pageUrl = json.url || json.image;
+    if (!res.ok || !pageUrl) {
       const detail = json.error?.message ? String(json.error.message) : "";
       throw new Error(
-        `Não consegui enviar a foto para o ImgBB.${detail ? ` (${detail})` : ""} Confira a chave da API e tente de novo.`
+        `Não consegui enviar a foto para o Postimages.${detail ? ` (${detail})` : ""} Tente de novo.`
       );
     }
-    return link;
+    // O link direto (i.postimg.cc/...) é lido da página da imagem
+    // pela rota da própria loja, que devolve só o link.
+    const directRes = await fetch(
+      `/api/postimages-direct?url=${encodeURIComponent(pageUrl)}`
+    );
+    const directJson = (await directRes.json()) as {
+      direct?: string;
+      error?: string;
+    };
+    if (!directRes.ok || !directJson.direct) {
+      throw new Error(
+        "A foto subiu, mas não consegui pegar o link direto dela. Tente de novo."
+      );
+    }
+    return directJson.direct;
   } catch (err) {
     if (err instanceof Error && err.message.startsWith("Não consegui")) {
       throw err;
     }
-    if (err instanceof Error && err.message.includes("chave da API do ImgBB")) {
+    if (err instanceof Error && err.message.includes("foto subiu")) {
       throw err;
     }
-    // Erros de rede / resposta inválida do ImgBB
+    // Erros de rede / resposta inválida do Postimages
     throw new Error(
-      "Não consegui enviar a foto. Confira a conexão e se a chave da API do ImgBB está configurada, e tente de novo."
+      "Não consegui enviar a foto. Confira a conexão e tente de novo."
     );
   }
 }
