@@ -3,12 +3,18 @@ import { collection, getDocs } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
 import {
   FREIGHT_REGIONS,
-  freightForRegion,
+  freightForSizeRegion,
+  largestSize,
   loadFreightSettings,
   lookupCep,
-  type FreightTable,
+  type FreightBySize,
 } from "@/lib/freight";
-import type { FreightQuoteOption, FreightRegion, Product } from "@/lib/types";
+import type {
+  FreightQuoteOption,
+  FreightRegion,
+  Product,
+  ProductSize,
+} from "@/lib/types";
 
 // Cotação de frete — Filipe Importados.
 //
@@ -16,7 +22,7 @@ import type { FreightQuoteOption, FreightRegion, Product } from "@/lib/types";
 //
 // 1. Sem token do Melhor Envio (MELHOR_ENVIO_TOKEN), sem CEP de origem
 //    ou com algum produto sem peso/dimensões: devolve o frete da tabela
-//    por região do lojista -> { source: "table", freight, region }.
+//    por tamanho e região do lojista -> { source: "table", freight, region }.
 // 2. Com tudo configurado: consulta o frete REAL dos Correios via
 //    Melhor Envio (PAC e SEDEX) -> { source: "melhorenvio", options }.
 // 3. Se a API do Melhor Envio falhar: cai para a tabela (nunca trava
@@ -46,12 +52,13 @@ type MelhorEnvioQuote = {
 };
 
 function tableQuote(
-  table: FreightTable,
+  bySize: FreightBySize,
+  size: ProductSize,
   region: FreightRegion | null
 ): TableQuote {
   return {
     source: "table",
-    freight: region ? freightForRegion(table, region) : null,
+    freight: region ? freightForSizeRegion(bySize, size, region) : null,
     region,
   };
 }
@@ -116,11 +123,11 @@ export async function POST(req: Request) {
   }
 
   const settings = await loadFreightSettings(db);
-  const table = settings.table;
+  const bySize = settings.bySize;
 
   // Sem CEP válido e sem região, nem a tabela consegue calcular.
   if (cepDigits.length !== 8 && !region) {
-    return NextResponse.json(tableQuote(table, null));
+    return NextResponse.json(tableQuote(bySize, "P", null));
   }
 
   // Carrega os produtos e separa só os que pagam frete (os de frete
@@ -146,11 +153,14 @@ export async function POST(req: Request) {
   const token = process.env.MELHOR_ENVIO_TOKEN || "";
   const originCep = settings.originCep || "";
 
+  // O frete da tabela é o do MAIOR produto que paga frete.
+  const size = largestSize(shippable.map((e) => e.product));
+
   // Cotação real só com tudo configurado: token + CEP de origem +
   // peso e dimensões de TODOS os produtos que pagam frete. Sem isso,
-  // cai na tabela por região do lojista.
+  // cai na tabela por tamanho e região do lojista.
   if (!token || !originCep || !shippable.every((e) => hasDimensions(e.product))) {
-    return NextResponse.json(tableQuote(table, region));
+    return NextResponse.json(tableQuote(bySize, size, region));
   }
 
   // Um único pacote com todos os itens: peso total somado e, para as
@@ -209,7 +219,7 @@ export async function POST(req: Request) {
     }
     if (!res.ok) {
       console.error("Melhor Envio retornou HTTP", res.status);
-      return NextResponse.json(tableQuote(table, region));
+      return NextResponse.json(tableQuote(bySize, size, region));
     }
     const data = (await res.json().catch(() => null)) as
       | Array<{
@@ -222,7 +232,7 @@ export async function POST(req: Request) {
         }>
       | null;
     if (!Array.isArray(data)) {
-      return NextResponse.json(tableQuote(table, region));
+      return NextResponse.json(tableQuote(bySize, size, region));
     }
     const options: FreightQuoteOption[] = data
       .filter(
@@ -250,7 +260,7 @@ export async function POST(req: Request) {
       })
       .sort((a, b) => a.price - b.price);
     if (options.length === 0) {
-      return NextResponse.json(tableQuote(table, region));
+      return NextResponse.json(tableQuote(bySize, size, region));
     }
     const quote: MelhorEnvioQuote = { source: "melhorenvio", options, region };
     return NextResponse.json(quote);
@@ -260,6 +270,6 @@ export async function POST(req: Request) {
       "Falha ao cotar no Melhor Envio:",
       err instanceof Error ? err.message : err
     );
-    return NextResponse.json(tableQuote(table, region));
+    return NextResponse.json(tableQuote(bySize, size, region));
   }
 }
