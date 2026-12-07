@@ -32,8 +32,8 @@ produtos na área do lojista.
 
 - Vitrine com busca e categorias, carrinho, checkout sem conta
 - Página do produto com **avaliações de clientes** (estrelas,
-  comentários e selo "Compra verificada"); a vitrine mostra a média
-  de cada produto
+  comentários e selo "Compra verificada"); a vitrine mostra só foto,
+  nome e preço de cada produto
 - Página do pedido com QR Code Pix e código Pix "copia e cola"
 - **Meus pedidos**: o cliente digita WhatsApp + código do pedido
   (ex.: `FI-1234`) e vê só os pedidos dele
@@ -128,8 +128,8 @@ funciona direto no navegador.
 Cada produto tem uma página própria (`/produto/[id]`) com a média
 de estrelas, a lista de avaliações e um formulário para o cliente
 avaliar (nome, nota de 1 a 5 e comentário; o WhatsApp é opcional).
-Na vitrine, cada cartão mostra a média e a quantidade de
-avaliações, ou "Sem avaliações ainda".
+Na vitrine, cada cartão mostra só a foto, o nome e o preço; a média e
+a quantidade de avaliações ficam na página do produto.
 
 Se o cliente informar o WhatsApp de um pedido com pagamento
 confirmado deste produto, a avaliação ganha o selo **"Compra
@@ -302,7 +302,7 @@ git push -u origin main
 1. Abra a loja pública, entre na **Área do lojista** (link no rodapé),
    faça login com a senha do `ADMIN_PASSWORD` e cadastre 1 produto de
    teste (foto, nome, preço, categoria, estoque).
-2. Na vitrine, adicione o produto ao carrinho e finalize a compra com
+2. Na vitrine, toque no produto para abrir a página dele, adicione-o ao carrinho e finalize a compra com
    nome, WhatsApp e endereço de teste.
 3. O checkout tenta criar o pagamento no InfinitePay e leva você para
    a página da InfinitePay: pague com **Pix** (ou cartão) e volte para
@@ -378,5 +378,3 @@ src/
     infinitepay.ts        # Checkout Integrado (só servidor)
 firestore.rules  .env.example  TODO_MERCADO_PAGO.md
 ```
-
-Última atualização: avaliações de produtos — 07/12/2026.
