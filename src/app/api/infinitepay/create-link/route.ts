@@ -84,11 +84,18 @@ export async function POST(req: Request) {
       },
       // As "options" só funcionam com API Key; sem ela o link básico
       // (só com handle) continua funcionando.
+      // assured_installments: 0 = a taxa do parcelamento é repassada
+      // ao cliente em TODAS as parcelas (o lojista recebe o valor
+      // cheio do pedido). É o que a loja mostra no carrinho
+      // ("em até 12x de R$ ..." já com as taxas). Sem isso, valeria
+      // o padrão da conta do lojista, que pode ser diferente do
+      // que a loja mostra — por isso o valor é fixado aqui.
       ...(hasInfinitePayApiKey()
         ? {
             options: {
               single_payment: true,
               require_delivery_address: false,
+              assured_installments: 0,
             },
           }
         : {}),
