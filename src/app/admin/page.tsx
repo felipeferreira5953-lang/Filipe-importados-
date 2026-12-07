@@ -15,7 +15,15 @@ import { getDb } from "@/lib/firebase";
 import { uploadPhoto } from "@/lib/uploadPhoto";
 import { brl, whatsappLink } from "@/lib/format";
 import {
+  DEFAULT_FREIGHT,
+  FREIGHT_REGIONS,
+  loadFreightTable,
+  saveFreightTable,
+  type FreightTable,
+} from "@/lib/freight";
+import {
   ORDER_STATUS_LABELS,
+  type FreightRegion,
   type Order,
   type OrderStatus,
   type Product,
@@ -28,10 +36,24 @@ export default function AdminPage() {
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
-  const [tab, setTab] = useState<"products" | "orders">("products");
+  const [tab, setTab] = useState<"products" | "orders" | "freight">(
+    "products"
+  );
 
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  // Tabela de frete do lojista, por região (editável na aba "Frete").
+  const [freightForm, setFreightForm] = useState<Record<FreightRegion, string>>(
+    {
+      Nordeste: String(DEFAULT_FREIGHT.Nordeste),
+      Sudeste: String(DEFAULT_FREIGHT.Sudeste),
+      Sul: String(DEFAULT_FREIGHT.Sul),
+      "Centro-Oeste": String(DEFAULT_FREIGHT["Centro-Oeste"]),
+      Norte: String(DEFAULT_FREIGHT.Norte),
+    }
+  );
+  const [freightSaved, setFreightSaved] = useState("");
+  const [savingFreight, setSavingFreight] = useState(false);
   const [form, setForm] = useState({
     id: "",
     name: "",
@@ -96,7 +118,19 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    if (authed) loadAll();
+    if (authed) {
+      loadAll();
+      const db = getDb();
+      if (db) {
+        loadFreightTable(db).then((table) => {
+          const next = {} as Record<FreightRegion, string>;
+          for (const region of FREIGHT_REGIONS) {
+            next[region] = String(table[region]);
+          }
+          setFreightForm(next);
+        });
+      }
+    }
   }, [authed]);
 
   async function login(e: React.FormEvent) {
@@ -220,6 +254,32 @@ export default function AdminPage() {
     }
   }
 
+  // Salva a tabela de frete do lojista (por região) no Firestore.
+  async function saveFreight(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setFreightSaved("");
+    const db = getDb();
+    if (!db) return setError("Firebase não configurado.");
+    const table = {} as FreightTable;
+    for (const region of FREIGHT_REGIONS) {
+      const value = Number(freightForm[region].replace(",", "."));
+      if (!Number.isFinite(value) || value < 0) {
+        return setError(`Valor inválido para o frete da região ${region}.`);
+      }
+      table[region] = value;
+    }
+    setSavingFreight(true);
+    try {
+      await saveFreightTable(db, table);
+      setFreightSaved("Tabela de frete salva.");
+    } catch {
+      setError("Não consegui salvar a tabela de frete. Tente de novo.");
+    } finally {
+      setSavingFreight(false);
+    }
+  }
+
   async function removeOrder(id: string) {
     if (!confirm("Excluir este pedido?")) return;
     const db = getDb();
@@ -282,6 +342,12 @@ export default function AdminPage() {
           Pedidos ({orders.length})
         </button>
         <button
+          className={tab === "freight" ? undefined : "secondary"}
+          onClick={() => setTab("freight")}
+        >
+          Frete
+        </button>
+        <button
           className="secondary"
           onClick={async () => {
             await fetch("/api/admin/logout", { method: "POST" });
@@ -305,7 +371,7 @@ export default function AdminPage() {
               />
             </label>
             <label>
-              Preço (R$, frete incluso)
+              Preço (R$, sem frete — o frete é calculado pelo CEP)
               <input
                 value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
@@ -430,6 +496,43 @@ export default function AdminPage() {
         </>
       )}
 
+      {tab === "freight" && (
+        <>
+          <h2>Frete por região</h2>
+          <p className="muted">
+            Quando o cliente digita o CEP no checkout, a loja descobre a
+            região dele e soma o frete desta tabela ao pedido. É o SEU
+            frete — não é o frete da Shopee nem de outra plataforma.
+            Coloque um valor com folga para não levar prejuízo no envio.
+          </p>
+          <form className="form-grid" onSubmit={saveFreight}>
+            {FREIGHT_REGIONS.map((region) => (
+              <label key={region}>
+                {region} (R$)
+                <input
+                  value={freightForm[region]}
+                  onChange={(e) =>
+                    setFreightForm((f) => ({
+                      ...f,
+                      [region]: e.target.value,
+                    }))
+                  }
+                  placeholder="Ex.: 20"
+                  required
+                />
+              </label>
+            ))}
+            {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+            {freightSaved ? (
+              <p style={{ color: "var(--success)" }}>{freightSaved}</p>
+            ) : null}
+            <button type="submit" disabled={savingFreight}>
+              {savingFreight ? "Salvando..." : "Salvar tabela de frete"}
+            </button>
+          </form>
+        </>
+      )}
+
       {tab === "orders" && (
         <>
           <h2>Pedidos</h2>
@@ -449,6 +552,16 @@ export default function AdminPage() {
                   {o.customerName} — WhatsApp: {o.whatsapp}
                   <br />
                   Entrega: {o.address}
+                  {typeof o.freight === "number" ? (
+                    <>
+                      <br />
+                      Frete: {brl(o.freight)}
+                      {o.freightRegion ? ` (${o.freightRegion})` : ""}
+                      {o.freightCity ? ` — ${o.freightCity}` : ""}
+                      {o.uf ? `/${o.uf}` : ""}
+                      {o.cep ? ` — CEP ${o.cep}` : ""}
+                    </>
+                  ) : null}
                 </p>
                 <ul>
                   {o.items.map((i, idx) => (
