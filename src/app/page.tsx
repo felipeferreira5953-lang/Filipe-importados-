@@ -1,15 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { collection, getDocs, limit, orderBy, query, startAfter } from "firebase/firestore";
 import type { DocumentData, Firestore, QueryDocumentSnapshot } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
-import { loadReviewStats } from "@/lib/reviews";
-import { Stars } from "@/lib/Stars";
 import type { Product } from "@/lib/types";
 
 // Vitrine paginada: 5 produtos por vez, do mais novo ao mais antigo.
@@ -47,12 +44,8 @@ async function fetchPage(
 }
 
 export default function HomePage() {
-  const { add, count, items } = useCart();
-  const router = useRouter();
+  const { count } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
-  const [reviewStats, setReviewStats] = useState<
-    Record<string, { avg: number; count: number }>
-  >({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("todas");
@@ -65,30 +58,6 @@ export default function HomePage() {
   const hasMoreRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const loadingAllRef = useRef(false);
-  // Feedback ao adicionar: o botão vira "Adicionado ✓" por um
-  // instante e depois a loja leva o cliente para o carrinho.
-  const [addedId, setAddedId] = useState<string | null>(null);
-  const goToCartTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
-    };
-  }, []);
-
-  function handleAdd(p: Product) {
-    // Se já tem no carrinho a quantidade máxima do estoque, não
-    // adiciona de novo (o carrinho já trava nesse limite).
-    const inCart = items.find((i) => i.product.id === p.id);
-    if (inCart && inCart.quantity >= p.stock) return;
-    add(p);
-    setAddedId(p.id);
-    if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
-    goToCartTimer.current = window.setTimeout(() => {
-      router.push("/carrinho");
-    }, 650);
-  }
-
   // Busca a próxima página (5 produtos) e soma aos já carregados.
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMoreRef.current) return;
@@ -148,11 +117,6 @@ export default function HomePage() {
         setLastDoc(page.last);
         hasMoreRef.current = page.more;
         setHasMore(page.more);
-        try {
-          setReviewStats(await loadReviewStats(db));
-        } catch {
-          setReviewStats({});
-        }
       } catch {
         setProducts([]);
       } finally {
@@ -311,53 +275,28 @@ export default function HomePage() {
       <div className="grid">
         {filtered.map((p) => (
           <article key={p.id} className="card product-card">
-            <Link href={`/produto/${p.id}`} aria-label={`Ver ${p.name}`}>
+            <Link
+              href={`/produto/${p.id}`}
+              aria-label={`Ver ${p.name}`}
+              className="product-photo-link"
+            >
               {p.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className="product-photo" src={p.photoUrl} alt={p.name} />
               ) : (
                 <div className="product-photo-placeholder">Sem foto</div>
               )}
-            </Link>
-            <div className="card-body">
-              <span className="badge">{p.category}</span>{" "}
-              {p.freeShipping ? (
-                <span className="badge badge-free">Frete grátis</span>
+              {p.stock <= 0 ? (
+                <span className="product-soldout">Esgotado</span>
               ) : null}
-              <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
+            </Link>
+            <div className="card-body card-body-compact">
+              <h2 className="product-card-name">
                 <Link className="product-name-link" href={`/produto/${p.id}`}>
                   {p.name}
                 </Link>
               </h2>
-              {reviewStats[p.id] && reviewStats[p.id]!.count > 0 ? (
-                <p style={{ margin: 0 }}>
-                  <Stars
-                    value={reviewStats[p.id]!.avg}
-                    count={reviewStats[p.id]!.count}
-                    size="0.9rem"
-                  />
-                </p>
-              ) : (
-                <p className="muted" style={{ margin: 0 }}>
-                  Sem avaliações ainda
-                </p>
-              )}
-              {p.description ? <p className="muted">{p.description}</p> : null}
               <p className="price product-price">{brl(p.price)}</p>
-              <p className="muted">
-                {p.stock > 0 ? `Estoque: ${p.stock}` : "Esgotado"}
-              </p>
-              <button
-                className={
-                  addedId === p.id ? "add-button added" : "add-button"
-                }
-                disabled={p.stock <= 0}
-                onClick={() => handleAdd(p)}
-              >
-                {addedId === p.id
-                  ? "Adicionado ✓"
-                  : "Adicionar ao carrinho"}
-              </button>
             </div>
           </article>
         ))}
