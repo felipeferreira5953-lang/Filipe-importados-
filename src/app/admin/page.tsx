@@ -62,6 +62,7 @@ export default function AdminPage() {
     stock: "",
     photoUrl: "",
     description: "",
+    freeShipping: false,
   });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -164,6 +165,9 @@ export default function AdminPage() {
       stock,
       photoUrl: form.photoUrl.trim(),
       description: form.description.trim(),
+      // Frete grátis (Paraguai): o cliente não paga frete por este
+      // produto; se o carrinho todo for assim, o pedido sai sem frete.
+      freeShipping: form.freeShipping,
       createdAt: Date.now(),
     };
     if (form.id) {
@@ -181,6 +185,7 @@ export default function AdminPage() {
       stock: "",
       photoUrl: "",
       description: "",
+      freeShipping: false,
     });
     loadAll();
   }
@@ -194,6 +199,7 @@ export default function AdminPage() {
       stock: String(p.stock),
       photoUrl: p.photoUrl || "",
       description: p.description || "",
+      freeShipping: p.freeShipping ?? false,
     });
     window.scrollTo({ top: 0 });
   }
@@ -439,6 +445,24 @@ export default function AdminPage() {
                 }
               />
             </label>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontWeight: 600,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={form.freeShipping}
+                onChange={(e) =>
+                  setForm({ ...form, freeShipping: e.target.checked })
+                }
+                style={{ width: "auto" }}
+              />
+              Frete grátis (fornecedor do Paraguai — sem custo de frete)
+            </label>
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
             {saved ? <p style={{ color: "var(--success)" }}>{saved}</p> : null}
             <button type="submit" disabled={uploadingPhoto}>
@@ -472,6 +496,12 @@ export default function AdminPage() {
                     {p.name}
                     <br />
                     <span className="muted">{p.category}</span>
+                    {p.freeShipping ? (
+                      <>
+                        <br />
+                        <span className="badge badge-free">Frete grátis</span>
+                      </>
+                    ) : null}
                   </td>
                   <td>{brl(p.price)}</td>
                   <td>{p.stock}</td>
@@ -555,10 +585,16 @@ export default function AdminPage() {
                   {typeof o.freight === "number" ? (
                     <>
                       <br />
-                      Frete: {brl(o.freight)}
-                      {o.freightRegion ? ` (${o.freightRegion})` : ""}
-                      {o.freightCity ? ` — ${o.freightCity}` : ""}
-                      {o.uf ? `/${o.uf}` : ""}
+                      {o.freight === 0 ? (
+                        <>Frete grátis</>
+                      ) : (
+                        <>
+                          Frete: {brl(o.freight)}
+                          {o.freightRegion ? ` (${o.freightRegion})` : ""}
+                          {o.freightCity ? ` — ${o.freightCity}` : ""}
+                          {o.uf ? `/${o.uf}` : ""}
+                        </>
+                      )}
                       {o.cep ? ` — CEP ${o.cep}` : ""}
                     </>
                   ) : null}
