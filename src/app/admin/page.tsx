@@ -17,8 +17,9 @@ import { brl, whatsappLink } from "@/lib/format";
 import {
   DEFAULT_FREIGHT,
   FREIGHT_REGIONS,
-  loadFreightTable,
-  saveFreightTable,
+  formatCep,
+  loadFreightSettings,
+  saveFreightSettings,
   type FreightTable,
 } from "@/lib/freight";
 import {
@@ -54,6 +55,10 @@ export default function AdminPage() {
   );
   const [freightSaved, setFreightSaved] = useState("");
   const [savingFreight, setSavingFreight] = useState(false);
+  // CEP de origem (de onde o pacote sai) — necessário para cotar o
+  // frete real dos Correios via Melhor Envio. Sem ele, o frete cai
+  // na tabela por região.
+  const [originCep, setOriginCep] = useState("");
   const [form, setForm] = useState({
     id: "",
     name: "",
@@ -63,6 +68,12 @@ export default function AdminPage() {
     photoUrl: "",
     description: "",
     freeShipping: false,
+    // Peso e dimensões (só para produtos de marketplace, que pagam
+    // frete — servem para cotar o frete real dos Correios).
+    weightKg: "",
+    lengthCm: "",
+    widthCm: "",
+    heightCm: "",
   });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -123,12 +134,15 @@ export default function AdminPage() {
       loadAll();
       const db = getDb();
       if (db) {
-        loadFreightTable(db).then((table) => {
+        loadFreightSettings(db).then((settings) => {
           const next = {} as Record<FreightRegion, string>;
           for (const region of FREIGHT_REGIONS) {
-            next[region] = String(table[region]);
+            next[region] = String(settings.table[region]);
           }
           setFreightForm(next);
+          setOriginCep(
+            settings.originCep ? formatCep(settings.originCep) : ""
+          );
         });
       }
     }
@@ -158,6 +172,32 @@ export default function AdminPage() {
     if (!form.name.trim() || !form.category.trim() || !price || stock < 0) {
       return setError("Preencha nome, categoria, preço e estoque.");
     }
+    // Peso e dimensões são opcionais — só para produtos de
+    // marketplace, para cotar o frete real dos Correios. Se o lojista
+    // preencher, tem que ser um número maior que zero.
+    const parseMeasure = (value: string, label: string) => {
+      const text = value.trim();
+      if (!text) return null;
+      const num = Number(text.replace(",", "."));
+      if (!Number.isFinite(num) || num <= 0) {
+        throw new Error(`${label} tem que ser um número maior que zero.`);
+      }
+      return num;
+    };
+    let weightKg: number | null = null;
+    let lengthCm: number | null = null;
+    let widthCm: number | null = null;
+    let heightCm: number | null = null;
+    try {
+      weightKg = parseMeasure(form.weightKg, "O peso");
+      lengthCm = parseMeasure(form.lengthCm, "O comprimento");
+      widthCm = parseMeasure(form.widthCm, "A largura");
+      heightCm = parseMeasure(form.heightCm, "A altura");
+    } catch (err) {
+      return setError(
+        err instanceof Error ? err.message : "Medida inválida."
+      );
+    }
     const data = {
       name: form.name.trim(),
       price,
@@ -168,6 +208,12 @@ export default function AdminPage() {
       // Frete grátis (Paraguai): o cliente não paga frete por este
       // produto; se o carrinho todo for assim, o pedido sai sem frete.
       freeShipping: form.freeShipping,
+      // Peso/dimensões para a cotação real dos Correios (Melhor
+      // Envio). null = não informado — o frete cai na tabela.
+      weightKg,
+      lengthCm,
+      widthCm,
+      heightCm,
       createdAt: Date.now(),
     };
     if (form.id) {
@@ -186,6 +232,10 @@ export default function AdminPage() {
       photoUrl: "",
       description: "",
       freeShipping: false,
+      weightKg: "",
+      lengthCm: "",
+      widthCm: "",
+      heightCm: "",
     });
     loadAll();
   }
@@ -200,6 +250,10 @@ export default function AdminPage() {
       photoUrl: p.photoUrl || "",
       description: p.description || "",
       freeShipping: p.freeShipping ?? false,
+      weightKg: p.weightKg != null ? String(p.weightKg) : "",
+      lengthCm: p.lengthCm != null ? String(p.lengthCm) : "",
+      widthCm: p.widthCm != null ? String(p.widthCm) : "",
+      heightCm: p.heightCm != null ? String(p.heightCm) : "",
     });
     window.scrollTo({ top: 0 });
   }
@@ -260,7 +314,8 @@ export default function AdminPage() {
     }
   }
 
-  // Salva a tabela de frete do lojista (por região) no Firestore.
+  // Salva a tabela de frete do lojista (por região) e o CEP de origem
+  // no Firestore.
   async function saveFreight(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -275,9 +330,16 @@ export default function AdminPage() {
       }
       table[region] = value;
     }
+    const originDigits = originCep.replace(/\D/g, "");
+    if (originDigits && originDigits.length !== 8) {
+      return setError("O CEP de origem tem que ter 8 números.");
+    }
     setSavingFreight(true);
     try {
-      await saveFreightTable(db, table);
+      await saveFreightSettings(db, {
+        table,
+        ...(originDigits ? { originCep: originDigits } : {}),
+      });
       setFreightSaved("Tabela de frete salva.");
     } catch {
       setError("Não consegui salvar a tabela de frete. Tente de novo.");
@@ -445,6 +507,55 @@ export default function AdminPage() {
                 }
               />
             </label>
+            <p className="muted" style={{ margin: 0 }}>
+              Peso e tamanho — opcional, só para produtos de marketplace
+              (que pagam frete). Servem para cotar o frete real dos
+              Correios. Produtos do Paraguai (frete grátis) não precisam.
+            </p>
+            <label>
+              Peso (kg) — para calcular o frete dos Correios
+              <input
+                inputMode="decimal"
+                value={form.weightKg}
+                onChange={(e) =>
+                  setForm({ ...form, weightKg: e.target.value })
+                }
+                placeholder="Ex.: 0.5"
+              />
+            </label>
+            <label>
+              Comprimento (cm)
+              <input
+                inputMode="decimal"
+                value={form.lengthCm}
+                onChange={(e) =>
+                  setForm({ ...form, lengthCm: e.target.value })
+                }
+                placeholder="Ex.: 20"
+              />
+            </label>
+            <label>
+              Largura (cm)
+              <input
+                inputMode="decimal"
+                value={form.widthCm}
+                onChange={(e) =>
+                  setForm({ ...form, widthCm: e.target.value })
+                }
+                placeholder="Ex.: 15"
+              />
+            </label>
+            <label>
+              Altura (cm)
+              <input
+                inputMode="decimal"
+                value={form.heightCm}
+                onChange={(e) =>
+                  setForm({ ...form, heightCm: e.target.value })
+                }
+                placeholder="Ex.: 10"
+              />
+            </label>
             <label
               style={{
                 display: "flex",
@@ -496,6 +607,24 @@ export default function AdminPage() {
                     {p.name}
                     <br />
                     <span className="muted">{p.category}</span>
+                    {p.weightKg != null ||
+                    p.lengthCm != null ||
+                    p.widthCm != null ||
+                    p.heightCm != null ? (
+                      <>
+                        <br />
+                        <span className="muted">
+                          {p.weightKg != null
+                            ? `${String(p.weightKg).replace(".", ",")} kg`
+                            : ""}
+                          {p.lengthCm != null &&
+                          p.widthCm != null &&
+                          p.heightCm != null
+                            ? ` · ${p.lengthCm}×${p.widthCm}×${p.heightCm} cm`
+                            : ""}
+                        </span>
+                      </>
+                    ) : null}
                     {p.freeShipping ? (
                       <>
                         <br />
@@ -535,7 +664,23 @@ export default function AdminPage() {
             frete — não é o frete da Shopee nem de outra plataforma.
             Coloque um valor com folga para não levar prejuízo no envio.
           </p>
+          <p className="muted">
+            Para cotar o frete REAL dos Correios (PAC e SEDEX, via Melhor
+            Envio), preencha também o CEP de origem abaixo e o peso e as
+            dimensões de cada produto de marketplace. Sem isso, o frete
+            continua sendo o da tabela. O token do Melhor Envio é
+            configurado na Vercel (ver o README) — sem ele, nada muda.
+          </p>
           <form className="form-grid" onSubmit={saveFreight}>
+            <label>
+              CEP de origem (de onde o pacote sai)
+              <input
+                inputMode="numeric"
+                value={originCep}
+                onChange={(e) => setOriginCep(formatCep(e.target.value))}
+                placeholder="Ex.: 50000-000"
+              />
+            </label>
             {FREIGHT_REGIONS.map((region) => (
               <label key={region}>
                 {region} (R$)
@@ -589,7 +734,11 @@ export default function AdminPage() {
                         <>Frete grátis</>
                       ) : (
                         <>
-                          Frete: {brl(o.freight)}
+                          Frete
+                          {o.freightService
+                            ? ` — ${o.freightService}`
+                            : ""}
+                          : {brl(o.freight)}
                           {o.freightRegion ? ` (${o.freightRegion})` : ""}
                           {o.freightCity ? ` — ${o.freightCity}` : ""}
                           {o.uf ? `/${o.uf}` : ""}
