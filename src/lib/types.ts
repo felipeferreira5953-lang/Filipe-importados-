@@ -10,6 +10,15 @@ export type Product = {
   // não paga frete. Se TODOS os itens do carrinho forem assim, o
   // pedido não cobra frete; produto sem o campo cobra normalmente.
   freeShipping?: boolean;
+  // Peso e dimensões (só para produtos de marketplace, que TÊM frete):
+  // servem para cotar o frete real dos Correios via Melhor Envio.
+  // Produtos do Paraguai (frete grátis) não precisam preencher.
+  // Peso em kg; dimensões em cm. Opcional — sem eles, o frete cai
+  // na tabela por região do lojista.
+  weightKg?: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
   createdAt?: number;
 };
 
@@ -69,6 +78,9 @@ export type Order = {
   freightRegion?: FreightRegion;
   freightCity?: string;
   freight?: number; // em reais
+  // Serviço escolhido na cotação real (ex.: "Correios PAC").
+  // Só existe quando o frete veio do Melhor Envio.
+  freightService?: string;
 };
 
 /** Regiões da tabela de frete do lojista. */
@@ -82,4 +94,12 @@ export type FreightRegion =
 export type CartItem = {
   product: Product;
   quantity: number;
+};
+
+/** Uma opção de frete da cotação real (Melhor Envio / Correios). */
+export type FreightQuoteOption = {
+  id: string; // id do serviço no Melhor Envio (ex.: "1" = PAC)
+  name: string; // ex.: "Correios PAC"
+  price: number; // em reais
+  deliveryTime?: number; // prazo em dias úteis
 };

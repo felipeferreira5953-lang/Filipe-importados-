@@ -121,27 +121,65 @@ export async function lookupCep(cepDigits: string): Promise<CepLookup> {
 
 /** Lê a tabela de frete do Firestore; sem documento, usa os valores iniciais. */
 export async function loadFreightTable(db: Firestore): Promise<FreightTable> {
+  const settings = await loadFreightSettings(db);
+  return settings.table;
+}
+
+/** Salva a tabela de frete no Firestore (coleção "settings").
+ *  Preserva o CEP de origem que já estiver salvo no documento. */
+export async function saveFreightTable(
+  db: Firestore,
+  table: FreightTable
+): Promise<void> {
+  const current = await loadFreightSettings(db);
+  await saveFreightSettings(db, { table, originCep: current.originCep });
+}
+
+/** Tudo que fica no documento "settings/freight": a tabela por região
+ *  e o CEP de origem (de onde o pacote sai — necessário para cotar o
+ *  frete real dos Correios via Melhor Envio). */
+export type FreightSettings = {
+  table: FreightTable;
+  originCep?: string; // só dígitos, 8
+};
+
+/** Lê as configurações de frete do Firestore. */
+export async function loadFreightSettings(
+  db: Firestore
+): Promise<FreightSettings> {
   try {
     const snap = await getDoc(doc(db, "settings", "freight"));
-    const data = snap.data() as Partial<FreightTable> | undefined;
-    if (!data) return { ...DEFAULT_FREIGHT };
+    const data = snap.data() as
+      | (Partial<FreightTable> & { originCep?: unknown })
+      | undefined;
+    if (!data) return { table: { ...DEFAULT_FREIGHT } };
     const table = { ...DEFAULT_FREIGHT };
     for (const region of FREIGHT_REGIONS) {
       const value = Number(data[region]);
       if (Number.isFinite(value) && value >= 0) table[region] = value;
     }
-    return table;
+    const originCep =
+      typeof data.originCep === "string"
+        ? data.originCep.replace(/\D/g, "")
+        : "";
+    return {
+      table,
+      ...(originCep.length === 8 ? { originCep } : {}),
+    };
   } catch {
-    return { ...DEFAULT_FREIGHT };
+    return { table: { ...DEFAULT_FREIGHT } };
   }
 }
 
-/** Salva a tabela de frete no Firestore (coleção "settings"). */
-export async function saveFreightTable(
+/** Salva tabela + CEP de origem no Firestore (coleção "settings"). */
+export async function saveFreightSettings(
   db: Firestore,
-  table: FreightTable
+  settings: FreightSettings
 ): Promise<void> {
-  await setDoc(doc(db, "settings", "freight"), { ...table });
+  await setDoc(doc(db, "settings", "freight"), {
+    ...settings.table,
+    ...(settings.originCep ? { originCep: settings.originCep } : {}),
+  });
 }
 
 /** Formata o CEP digitado como 12345-678 enquanto o cliente digita. */
