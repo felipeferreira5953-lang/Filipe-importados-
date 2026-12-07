@@ -1,9 +1,11 @@
 # Filipe Importados — versão pública
 
 Loja pública da **Filipe Importados** (com i): produtos do fornecedor do
-Paraguai vendidos no Brasil. Frete já incluso no preço. Sem conta de
-cliente — no checkout o cliente informa só nome, WhatsApp e endereço de
-entrega (sem CPF).
+Paraguai vendidos no Brasil. Frete calculado pelo CEP no checkout
+(tabela por região do lojista, ou frete real dos Correios via Melhor
+Envio quando configurado; produtos do Paraguai têm frete grátis).
+Sem conta de cliente — no checkout o cliente informa só nome,
+WhatsApp e endereço de entrega (sem CPF).
 
 **Pagamento nesta versão: InfinitePay AUTOMÁTICO (Checkout Integrado),
 com Pix manual como fallback.**
@@ -34,7 +36,9 @@ produtos na área do lojista.
   (ex.: `FI-1234`) e vê só os pedidos dele
 - **Área do lojista** (link no rodapé, senha via variável de ambiente):
   - Aba **Produtos**: cadastrar ao vivo (foto por URL, nome, preço,
-    categoria, estoque), editar e excluir. Também dá para **enviar a
+    categoria, estoque, frete grátis e — só para produtos de
+    marketplace — peso e dimensões para o frete real dos Correios),
+    editar e excluir. Também dá para **enviar a
     foto do celular**: o botão "Enviar foto do celular" comprime a foto
     (no máximo 1200px, JPEG) e sobe para o ImgBB, sem
     precisar colar link nenhum — ver "Fotos dos produtos" abaixo
@@ -120,6 +124,53 @@ para quem preferir colar um link de imagem.
 > Não há ambiente de testes na InfinitePay: o teste é uma compra real
 > de R$ 1,00, com estorno depois no app da InfinitePay.
 
+## Frete por CEP (tabela do lojista)
+
+O frete NÃO é o frete exato da Shopee — não existe conexão para isso.
+É uma tabela do lojista, por região, guardada no Firestore
+(coleção `settings`, documento `freight`) e editável na área do
+lojista, aba **Frete**. Valores iniciais: Nordeste R$ 15, Sudeste
+R$ 20, Sul R$ 22, Centro-Oeste R$ 22, Norte R$ 30.
+
+No checkout o cliente digita o CEP; a loja consulta o ViaCEP
+(gratuito, sem chave) para descobrir a cidade/UF, acha a região e
+soma o frete da tabela ao total do pedido. Se o ViaCEP falhar, o
+cliente escolhe o estado manualmente. O pedido guarda CEP, UF,
+região e o valor do frete; o total (produtos + frete) é o que vai
+para o InfinitePay (o frete vai como um item) e para o Pix manual.
+As regras do Firestore para `settings` estão em `firestore.rules`
+— publique-as junto quando mudar as regras.
+
+### Frete real dos Correios (Melhor Envio) — opcional
+
+Para produtos de marketplace (que pagam frete), a loja pode cotar o
+frete REAL dos Correios (PAC e SEDEX) em vez da tabela. Para isso
+precisa de 3 coisas, e **sem elas nada muda — o frete continua
+sendo o da tabela**:
+
+1. **Peso e dimensões de cada produto** — no cadastro do produto,
+   na área do lojista: peso (kg), comprimento, largura e altura
+   (cm). Produtos do Paraguai (frete grátis) não precisam.
+2. **CEP de origem** — na aba **Frete** da área do lojista: o CEP
+   de onde o pacote sai.
+3. **Token do Melhor Envio** — crie a conta grátis em
+   [melhorenvio.com.br](https://www.melhorenvio.com.br), vá em
+   **Meus tokens** e crie um token de **produção**. Configure na
+   Vercel como variável de ambiente (Secret, servidor):
+   ```env
+   MELHOR_ENVIO_TOKEN=seu-token-de-producao
+   ```
+   e faça o redeploy. A consulta é gratuita; o token nunca vai
+   para o navegador do cliente (só a rota do servidor o usa).
+
+Com tudo configurado, ao digitar o CEP o cliente vê as opções
+reais (ex.: "Correios PAC — R$ 18,90 · 5 dias úteis") e escolhe
+uma; o pedido guarda o valor e o nome do serviço escolhido. Se o
+Melhor Envio falhar, a loja cai para a tabela sem travar o
+checkout. O pacote cotado é um só: peso total somado e a maior
+medida de cada dimensão entre os produtos — com vários produtos o
+frete real pode sair um pouco maior que a cotação.
+
 ## 2. Configurar as variáveis de ambiente
 
 Copie o arquivo de exemplo e preencha com os seus dados:
@@ -141,6 +192,7 @@ Preencha no `.env.local`:
 | `NEXT_PUBLIC_IMGBB_API_KEY` | Chave da API do ImgBB (para o botão "Enviar foto do celular") |
 | `INFINITE_PAY_HANDLE` | InfiniteTag do lojista sem o `$` (pagamento automático; servidor) |
 | `INFINITE_PAY_API_KEY` | Chave do Checkout Integrado da InfinitePay, começa com `inchk_` (servidor, Secret) |
+| `MELHOR_ENVIO_TOKEN` | Token de produção do Melhor Envio para cotar o frete real dos Correios (opcional; servidor, Secret — sem ele, o frete é o da tabela) |
 | `ADMIN_PASSWORD` | Senha da área do lojista (escolha uma senha forte) |
 
 > **Nunca** commite o `.env.local` nem cole senhas/chaves em mensagens ou
@@ -257,6 +309,7 @@ src/
     admin/page.tsx        # área do lojista (Produtos / Pedidos)
     api/admin/            # login / check / logout do lojista
     api/infinitepay/      # create-link / webhook / check (InfinitePay)
+    api/freight/quote/    # cotação de frete (Melhor Envio ou tabela)
   lib/
     firebase.ts  types.ts  format.ts  pix.ts  cart.tsx  uploadPhoto.ts
     infinitepay.ts        # Checkout Integrado (só servidor)
