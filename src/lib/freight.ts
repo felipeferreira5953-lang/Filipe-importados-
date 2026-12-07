@@ -85,6 +85,44 @@ export function largestSize(
   return best;
 }
 
+/** Limites para identificar o tamanho do produto pelo peso e pelas
+ *  medidas: pequeno cabe num pacote leve e curto; médio é o meio-termo;
+ *  grande é tudo que passa de 2 kg ou tem um lado maior que 45 cm. */
+export const SIZE_LIMITS = {
+  P: { maxWeightKg: 0.5, maxSideCm: 25 },
+  M: { maxWeightKg: 2, maxSideCm: 45 },
+};
+
+/** Identifica o tamanho (P/M/G) de um produto pelo peso e pelas
+ *  medidas. Vale o MAIOR dos dois critérios: basta o peso OU o maior
+ *  lado passar do limite para subir de tamanho. Sem peso e sem
+ *  medidas, vale "P" (pequeno). */
+export function classifySize(input: {
+  weightKg?: number | null;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+}): ProductSize {
+  const weight =
+    typeof input.weightKg === "number" && Number.isFinite(input.weightKg)
+      ? input.weightKg
+      : null;
+  const sides = [input.lengthCm, input.widthCm, input.heightCm].filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v)
+  );
+  const maxSide = sides.length > 0 ? Math.max(...sides) : null;
+  if (weight === null && maxSide === null) return "P";
+  const fitsP =
+    (weight === null || weight <= SIZE_LIMITS.P.maxWeightKg) &&
+    (maxSide === null || maxSide <= SIZE_LIMITS.P.maxSideCm);
+  if (fitsP) return "P";
+  const fitsM =
+    (weight === null || weight <= SIZE_LIMITS.M.maxWeightKg) &&
+    (maxSide === null || maxSide <= SIZE_LIMITS.M.maxSideCm);
+  if (fitsM) return "M";
+  return "G";
+}
+
 /** Frete da tabela por tamanho para uma região. */
 export function freightForSizeRegion(
   bySize: FreightBySize,
