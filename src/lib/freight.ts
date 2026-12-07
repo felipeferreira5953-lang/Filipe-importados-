@@ -2,8 +2,9 @@
 //
 // O frete NÃO é o frete exato da Shopee (não existe conexão para isso:
 // cada vendedor tem seu próprio frete). É uma TABELA DO LOJISTA, por
-// região, guardada no Firestore (coleção "settings", documento
-// "freight") e editável na área do lojista (aba "Frete").
+// tamanho (P/M/G) e região, guardada no Firestore (coleção "settings",
+// documento "freight") e editável na área do lojista (aba "Frete").
+// O frete cobrado é o do MAIOR produto do pedido.
 //
 // O CEP só serve para descobrir a cidade e o estado do cliente, via
 // ViaCEP (gratuito, sem chave): https://viacep.com.br/ws/{cep}/json/
@@ -11,7 +12,7 @@
 // Se o ViaCEP falhar, o cliente escolhe o estado manualmente.
 
 import { doc, getDoc, setDoc, type Firestore } from "firebase/firestore";
-import type { FreightRegion } from "./types";
+import type { FreightRegion, ProductSize } from "./types";
 
 export const FREIGHT_REGIONS: FreightRegion[] = [
   "Nordeste",
@@ -23,14 +24,75 @@ export const FREIGHT_REGIONS: FreightRegion[] = [
 
 export type FreightTable = Record<FreightRegion, number>;
 
-// Valores iniciais sugeridos — o lojista pode mudar na aba "Frete".
-export const DEFAULT_FREIGHT: FreightTable = {
-  Nordeste: 15,
-  Sudeste: 20,
-  Sul: 22,
-  "Centro-Oeste": 22,
-  Norte: 30,
+/** Tabela de frete por tamanho: um valor por região para cada
+ *  tamanho (P = pequeno, M = médio, G = grande). */
+export type FreightBySize = Record<ProductSize, FreightTable>;
+
+// Valores iniciais por tamanho — baseados no frete real da Shopee
+// consultado em 07/12/2026 (Entrega Padrão, sem cupom), com margem:
+// P = maior frete dos leves (cabo V8, película, adaptador OTG);
+// M = maior frete dos médios (smartwatch D18S, mini caixa de som);
+// G = maior frete dos grandes (caixa Amvox 150W, ventilador 50cm).
+// O lojista pode mudar na aba "Frete".
+export const DEFAULT_FREIGHT_BY_SIZE: FreightBySize = {
+  P: {
+    Nordeste: 16,
+    Sudeste: 10,
+    Sul: 12,
+    "Centro-Oeste": 15,
+    Norte: 24,
+  },
+  M: {
+    Nordeste: 25,
+    Sudeste: 12,
+    Sul: 18,
+    "Centro-Oeste": 25,
+    Norte: 36,
+  },
+  G: {
+    Nordeste: 44,
+    Sudeste: 28,
+    Sul: 33,
+    "Centro-Oeste": 42,
+    Norte: 64,
+  },
 };
+
+// Tabela única (tamanho P) — valores iniciais antigos, mantidos para
+// compatibilidade com quem ainda usa uma tabela só.
+export const DEFAULT_FREIGHT: FreightTable = {
+  ...DEFAULT_FREIGHT_BY_SIZE.P,
+};
+
+const SIZE_ORDER: Record<ProductSize, number> = { P: 0, M: 1, G: 2 };
+
+/** Tamanho de um produto; sem o campo, vale "P" (pequeno). */
+export function productSize(p: {
+  size?: ProductSize | string;
+}): ProductSize {
+  return p.size === "M" || p.size === "G" ? p.size : "P";
+}
+
+/** O maior tamanho entre os produtos — o frete é cobrado pelo maior. */
+export function largestSize(
+  products: { size?: ProductSize | string }[]
+): ProductSize {
+  let best: ProductSize = "P";
+  for (const p of products) {
+    const s = productSize(p);
+    if (SIZE_ORDER[s] > SIZE_ORDER[best]) best = s;
+  }
+  return best;
+}
+
+/** Frete da tabela por tamanho para uma região. */
+export function freightForSizeRegion(
+  bySize: FreightBySize,
+  size: ProductSize,
+  region: FreightRegion
+): number {
+  return freightForRegion(bySize[size] ?? bySize.P, region);
+}
 
 const UF_TO_REGION: Record<string, FreightRegion> = {
   AC: "Norte",
@@ -119,65 +181,70 @@ export async function lookupCep(cepDigits: string): Promise<CepLookup> {
   };
 }
 
-/** Lê a tabela de frete do Firestore; sem documento, usa os valores iniciais. */
-export async function loadFreightTable(db: Firestore): Promise<FreightTable> {
-  const settings = await loadFreightSettings(db);
-  return settings.table;
-}
-
-/** Salva a tabela de frete no Firestore (coleção "settings").
- *  Preserva o CEP de origem que já estiver salvo no documento. */
-export async function saveFreightTable(
-  db: Firestore,
-  table: FreightTable
-): Promise<void> {
-  const current = await loadFreightSettings(db);
-  await saveFreightSettings(db, { table, originCep: current.originCep });
-}
-
-/** Tudo que fica no documento "settings/freight": a tabela por região
- *  e o CEP de origem (de onde o pacote sai — necessário para cotar o
- *  frete real dos Correios via Melhor Envio). */
+/** Tudo que fica no documento "settings/freight": a tabela por
+ *  tamanho e região, e o CEP de origem (de onde o pacote sai —
+ *  necessário para cotar o frete real dos Correios via Melhor Envio). */
 export type FreightSettings = {
-  table: FreightTable;
+  bySize: FreightBySize;
   originCep?: string; // só dígitos, 8
 };
 
-/** Lê as configurações de frete do Firestore. */
+function cloneBySize(bySize: FreightBySize): FreightBySize {
+  return {
+    P: { ...bySize.P },
+    M: { ...bySize.M },
+    G: { ...bySize.G },
+  };
+}
+
+/** Lê as configurações de frete do Firestore. Sem documento (ou sem
+ *  a tabela por tamanho), usa os valores iniciais por tamanho. */
 export async function loadFreightSettings(
   db: Firestore
 ): Promise<FreightSettings> {
   try {
     const snap = await getDoc(doc(db, "settings", "freight"));
     const data = snap.data() as
-      | (Partial<FreightTable> & { originCep?: unknown })
+      | {
+          bySize?: unknown;
+          originCep?: unknown;
+        }
       | undefined;
-    if (!data) return { table: { ...DEFAULT_FREIGHT } };
-    const table = { ...DEFAULT_FREIGHT };
-    for (const region of FREIGHT_REGIONS) {
-      const value = Number(data[region]);
-      if (Number.isFinite(value) && value >= 0) table[region] = value;
+    const bySize = cloneBySize(DEFAULT_FREIGHT_BY_SIZE);
+    const saved = (data?.bySize ?? null) as Record<string, unknown> | null;
+    if (saved && typeof saved === "object") {
+      for (const size of ["P", "M", "G"] as const) {
+        const table = saved[size] as Record<string, unknown> | undefined;
+        if (!table || typeof table !== "object") continue;
+        for (const region of FREIGHT_REGIONS) {
+          const value = Number(table[region]);
+          if (Number.isFinite(value) && value >= 0) {
+            bySize[size][region] = value;
+          }
+        }
+      }
     }
     const originCep =
-      typeof data.originCep === "string"
+      typeof data?.originCep === "string"
         ? data.originCep.replace(/\D/g, "")
         : "";
     return {
-      table,
+      bySize,
       ...(originCep.length === 8 ? { originCep } : {}),
     };
   } catch {
-    return { table: { ...DEFAULT_FREIGHT } };
+    return { bySize: cloneBySize(DEFAULT_FREIGHT_BY_SIZE) };
   }
 }
 
-/** Salva tabela + CEP de origem no Firestore (coleção "settings"). */
+/** Salva tabela por tamanho + CEP de origem no Firestore
+ *  (coleção "settings"). */
 export async function saveFreightSettings(
   db: Firestore,
   settings: FreightSettings
 ): Promise<void> {
   await setDoc(doc(db, "settings", "freight"), {
-    ...settings.table,
+    bySize: cloneBySize(settings.bySize),
     ...(settings.originCep ? { originCep: settings.originCep } : {}),
   });
 }
