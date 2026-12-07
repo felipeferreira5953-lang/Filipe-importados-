@@ -110,7 +110,17 @@ export default function CartPage() {
     setCepError("");
   }
 
-  const grandTotal = total + (freight ?? 0);
+  // Frete grátis: se TODOS os produtos do carrinho forem de fornecedor
+  // do Paraguai com frete grátis, o pedido não cobra frete e o CEP não
+  // é preciso para calcular o frete (continua sendo pedido no endereço).
+  const allFreeShipping =
+    items.length > 0 && items.every((i) => i.product.freeShipping);
+  const someFreeShipping =
+    !allFreeShipping && items.some((i) => i.product.freeShipping);
+  // Frete efetivo: 0 quando tudo é frete grátis; senão o da tabela.
+  const effectiveFreight = allFreeShipping ? 0 : freight;
+
+  const grandTotal = total + (effectiveFreight ?? 0);
 
   async function checkout(e: React.FormEvent) {
     e.preventDefault();
@@ -119,7 +129,10 @@ export default function CartPage() {
     if (!name.trim() || !whatsapp.trim() || !address.trim()) {
       return setError("Preencha nome, WhatsApp e endereço de entrega.");
     }
-    if (freight === null || !cepRegion) {
+    // Frete grátis dispensa o CEP para o cálculo do frete (o CEP
+    // continua sendo pedido no endereço); senão, o frete da tabela
+    // precisa estar calculado para fechar o pedido.
+    if (!allFreeShipping && (freight === null || !cepRegion)) {
       return setError(
         "Digite seu CEP para calcular o frete (ou escolha o estado abaixo)."
       );
@@ -153,6 +166,9 @@ export default function CartPage() {
 
       // Total do pedido = produtos + frete (o frete vai no Pix e no
       // InfinitePay, e o estoque continua baixando só na confirmação).
+      // Frete grátis: effectiveFreight é 0 e o pedido guarda frete 0;
+      // os campos de CEP/região só vão quando o cliente digitou o CEP.
+      const cepDigits = cep.replace(/\D/g, "");
       const order: Omit<Order, "id"> = {
         code,
         customerName: name.trim(),
@@ -164,12 +180,12 @@ export default function CartPage() {
         paidMarkedByCustomer: false,
         paymentProvider: "manual_pix",
         stockDecremented: false,
-        cep: cep.replace(/\D/g, ""),
-        uf: cepUf,
-        freightRegion: cepRegion,
-        freightCity: cepCity || undefined,
-        freight,
+        freight: effectiveFreight ?? 0,
         createdAt: Date.now(),
+        ...(cepDigits ? { cep: cepDigits } : {}),
+        ...(cepUf ? { uf: cepUf } : {}),
+        ...(cepRegion ? { freightRegion: cepRegion } : {}),
+        ...(cepCity ? { freightCity: cepCity } : {}),
       };
       const ref = await addDoc(collection(db, "orders"), order);
       void ref;
@@ -226,7 +242,12 @@ export default function CartPage() {
             <tbody>
               {items.map((i) => (
                 <tr key={i.product.id}>
-                  <td>{i.product.name}</td>
+                  <td>
+                    {i.product.name}{" "}
+                    {i.product.freeShipping ? (
+                      <span className="badge badge-free">Frete grátis</span>
+                    ) : null}
+                  </td>
                   <td>
                     <div
                       className="qty-stepper"
@@ -285,7 +306,12 @@ export default function CartPage() {
             </tbody>
           </table>
           <p className="price">Produtos: {brl(total)}</p>
-          {freight !== null && cepRegion ? (
+          {allFreeShipping ? (
+            <p>
+              <strong>Frete grátis</strong> — todos os produtos deste pedido
+              têm frete grátis.
+            </p>
+          ) : freight !== null && cepRegion ? (
             <p>
               Frete para {cepCity ? `${cepCity} - ` : ""}
               {cepUf} ({cepRegion}): <strong>{brl(freight)}</strong>
@@ -295,15 +321,24 @@ export default function CartPage() {
               Digite seu CEP abaixo para calcular o frete.
             </p>
           )}
+          {someFreeShipping ? (
+            <p className="muted">
+              O frete é cobrado pela tabela, porque nem todos os produtos
+              deste pedido têm frete grátis.
+            </p>
+          ) : null}
           <p className="price">
             Total: {brl(grandTotal)}
-            {freight === null ? " + frete" : ""}
+            {!allFreeShipping && freight === null ? " + frete" : ""}
           </p>
 
           <h2>Finalizar compra — sem criar conta</h2>
           <p className="muted">
             Não pedimos CPF. Só nome, WhatsApp e endereço para entregar direto
-            na sua casa. O frete é calculado pelo seu CEP e somado no total.
+            na sua casa.{" "}
+            {allFreeShipping
+              ? "Frete grátis neste pedido: todos os produtos são de fornecedor com frete grátis."
+              : "O frete é calculado pelo seu CEP e somado no total."}{" "}
             O pagamento é via InfinitePay: Pix sem taxa ou cartão em até 12x,
             com confirmação automática. Se o InfinitePay não estiver
             configurado, o pedido cai no Pix manual na próxima tela.
@@ -335,7 +370,9 @@ export default function CartPage() {
               />
             </label>
             <label>
-              CEP (para calcular o frete)
+              {allFreeShipping
+                ? "CEP"
+                : "CEP (para calcular o frete)"}
               <input
                 inputMode="numeric"
                 value={cep}
