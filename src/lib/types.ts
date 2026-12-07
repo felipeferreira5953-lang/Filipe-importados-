@@ -6,6 +6,10 @@ export type Product = {
   stock: number;
   photoUrl?: string;
   description?: string;
+  // Frete grátis: produto de fornecedor do Paraguai em que o lojista
+  // não paga frete. Se TODOS os itens do carrinho forem assim, o
+  // pedido não cobra frete; produto sem o campo cobra normalmente.
+  freeShipping?: boolean;
   createdAt?: number;
 };
 
