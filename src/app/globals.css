@@ -83,7 +83,8 @@ button.danger { background: var(--danger); }
 .brand { font-size: 1.35rem; font-weight: 800; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
 .brand-logo { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(160deg, #2b7de9 0%, #0b5ed7 60%, #0848a8 100%); color: #fff; font-size: 1rem; font-weight: 800; letter-spacing: 0.5px; flex-shrink: 0; box-shadow: 0 2px 8px rgba(11, 94, 215, 0.35); }
 .nav { display: flex; gap: 14px; margin-left: auto; align-items: center; flex-wrap: wrap; }
-.nav a { text-decoration: none; color: var(--text); font-weight: 600; }
+.nav a { text-decoration: none; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.nav a svg { flex-shrink: 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-top: 16px; }
 .card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; box-shadow: 0 2px 10px rgba(15, 31, 56, 0.06); }
 .product-card { transition: box-shadow 0.25s ease, transform 0.25s ease; }
@@ -133,6 +134,13 @@ button.danger { background: var(--danger); }
 .social-button:active { transform: scale(0.97); box-shadow: 0 1px 4px rgba(15, 31, 56, 0.18); }
 .footer a.social-button { color: #fff; }
 .social-button svg { flex-shrink: 0; }
+/* Botão "Área do lojista" no rodapé: botão de verdade (borda e
+   cadeado), não só o nome escrito. */
+.admin-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1.5px solid var(--accent); font-weight: 700; text-decoration: none; transition: background 0.15s ease, transform 0.15s ease; }
+.footer a.admin-button { color: var(--accent); }
+.admin-button:hover { background: rgba(11, 94, 215, 0.08); transform: translateY(-1px); }
+.admin-button:active { transform: scale(0.97); }
+.admin-button svg { flex-shrink: 0; }
 .shopee-button { background: linear-gradient(180deg, #f26a3d 0%, #ee4d2d 60%, #d63d1e 100%); }
 .shopee-button:hover { background: linear-gradient(180deg, #f26a3d 0%, #ee4d2d 60%, #d63d1e 100%); }
 .whatsapp-button { background: linear-gradient(180deg, #2ee06f 0%, #25d366 60%, #1da851 100%); }
