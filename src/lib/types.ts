@@ -1,7 +1,7 @@
 export type Product = {
   id: string;
   name: string;
-  price: number; // em reais; frete já incluso no preço
+  price: number; // em reais; preço do produto (o frete é calculado pelo CEP no checkout)
   category: string;
   stock: number;
   photoUrl?: string;
@@ -58,7 +58,22 @@ export type Order = {
   // Baixa de estoque: o estoque SÓ baixa quando o pagamento é
   // confirmado (e uma única vez). Falso/absente = ainda não baixado.
   stockDecremented?: boolean;
+  // Frete por CEP (tabela do lojista, por região). O total do pedido
+  // é produtos + frete; o frete vai no Pix e no InfinitePay.
+  cep?: string; // só dígitos, 8
+  uf?: string;
+  freightRegion?: FreightRegion;
+  freightCity?: string;
+  freight?: number; // em reais
 };
+
+/** Regiões da tabela de frete do lojista. */
+export type FreightRegion =
+  | "Norte"
+  | "Nordeste"
+  | "Centro-Oeste"
+  | "Sudeste"
+  | "Sul";
 
 export type CartItem = {
   product: Product;
