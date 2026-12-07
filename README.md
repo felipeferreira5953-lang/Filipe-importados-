@@ -90,6 +90,32 @@ aguarde "Enviando foto..." e a prévia aparece no formulário. O campo
 de URL continua existindo para quem preferir colar um link de imagem.
 As fotos enviadas nunca expiram por inatividade no Postimages.
 
+## Notificações push (sininho)
+
+No topo da loja tem um sininho **"Avisos"**. O cliente toca nele,
+permite as notificações e passa a receber um aviso no celular ou no
+computador quando um produto entra em promoção — mesmo com a loja
+fechada. É o Web Push, grátis e sem serviço pago: a inscrição do
+navegador fica salva no Firestore (coleção `pushSubscriptions`, só
+endpoint + chaves, nenhum dado pessoal) e o envio é feito pelo
+pacote `web-push` na rota `/api/push/notify`.
+
+Quando o vigia de preços baixa o preço de um produto na loja, ele
+chama essa rota sozinho e todo mundo com o sininho ativo é avisado
+("Promoção na Filipe Importados — {produto} de R$ X por R$ Y").
+Altas de preço não geram notificação.
+
+Para funcionar, configure na Vercel as variáveis
+`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e
+`PUSH_NOTIFY_SECRET` (chaves geradas com
+`npx web-push generate-vapid-keys`; o segredo é uma string aleatória
+longa). Sem a chave pública, o sino nem aparece. Sem o segredo
+correto, a rota de envio responde 401.
+
+Limitação: no iPhone a notificação só chega se a loja estiver
+instalada na tela inicial (iOS 16.4+). No Android e no computador
+funciona direto no navegador.
+
 ## Pagamento automático (InfinitePay)
 
 1. Crie a conta do lojista na InfinitePay (aceita CPF) em
@@ -195,6 +221,9 @@ Preencha no `.env.local`:
 | `NEXT_PUBLIC_PIX_RECEIVER_NAME` | Nome no Pix (máx. 25 caracteres) |
 | `NEXT_PUBLIC_STORE_WHATSAPP` | Seu WhatsApp só com números, com DDI (ex.: `5581999999999`) |
 | `NEXT_PUBLIC_SHOPEE_URL` | Link da sua loja na Shopee |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Chave pública VAPID do sininho de notificações (navegador) |
+| `VAPID_PRIVATE_KEY` | Chave privada VAPID do sininho (servidor, Secret) |
+| `PUSH_NOTIFY_SECRET` | Segredo do vigia de preços para chamar /api/push/notify (servidor, Secret) |
 | `INFINITE_PAY_HANDLE` | InfiniteTag do lojista sem o `$` (pagamento automático; servidor) |
 | `INFINITE_PAY_API_KEY` | Chave do Checkout Integrado da InfinitePay, começa com `inchk_` (servidor, Secret) |
 | `MELHOR_ENVIO_TOKEN` | Token de produção do Melhor Envio para cotar o frete real dos Correios (opcional; servidor, Secret — sem ele, o frete é o da tabela) |
