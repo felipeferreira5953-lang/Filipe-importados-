@@ -81,8 +81,47 @@ export default function RootLayout({
                 Filipe Importados
               </Link>
               <nav className="nav">
-                <Link href="/">Loja</Link>
-                <Link href="/meus-pedidos">Meus pedidos</Link>
+                <Link href="/">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4.5 9.5 5.8 4h12.4l1.3 5.5M3.5 9.5h17M5.5 11.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-8.5M9.5 21v-5.5h5V21"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  Loja
+                </Link>
+                <Link href="/meus-pedidos">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M6 3h12v18l-2-1.4-2 1.4-2-1.4L10 21l-2-1.4L6 21V3Z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M9 8h6M9 12h6"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  Meus pedidos
+                </Link>
                 <CartLink />
               </nav>
             </div>
@@ -157,7 +196,34 @@ export default function RootLayout({
               </div>
               <div className="footer-block">
                 <p>
-                  <Link href="/admin">Área do lojista</Link>
+                  <Link className="admin-button" href="/admin">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="4.5"
+                        y="10.5"
+                        width="15"
+                        height="10"
+                        rx="2"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      />
+                      <path
+                        d="M8 10.5V8a4 4 0 0 1 8 0v2.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="12" cy="15.5" r="1.4" fill="currentColor" />
+                    </svg>
+                    Área do lojista
+                  </Link>
                 </p>
               </div>
             </div>
