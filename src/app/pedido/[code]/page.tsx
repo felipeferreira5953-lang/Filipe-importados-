@@ -161,6 +161,7 @@ export default function OrderPage({ params }: { params: { code: string } }) {
           ) : (
             <>
               Frete
+              {order.freightService ? ` — ${order.freightService}` : ""}
               {order.freightRegion ? ` (${order.freightRegion})` : ""}:{" "}
               {brl(order.freight)}
             </>
