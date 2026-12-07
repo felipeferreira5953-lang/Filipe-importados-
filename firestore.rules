@@ -54,5 +54,16 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if true;
     }
+
+    match /pushSubscriptions/{subId} {
+      // Inscrições de notificações push (sininho): o navegador cria
+      // a inscrição ao tocar no sino e apaga ao tocar de novo; a
+      // rota /api/push/notify lê e apaga as expiradas. Mesmo nível
+      // MVP das outras coleções (sem Firebase Auth nesta versão).
+      // A inscrição só tem endpoint + chaves do navegador, nenhum
+      // dado pessoal do cliente.
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
   }
 }
