@@ -12,6 +12,7 @@ import {
 import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl, generateOrderCode, normalizeWhatsapp } from "@/lib/format";
+import { installmentOptions } from "@/lib/installments";
 import {
   ALL_UFS,
   DEFAULT_FREIGHT_BY_SIZE,
@@ -496,6 +497,52 @@ export default function CartPage() {
             Total: {brl(grandTotal)}
             {!allFreeShipping && freight === null ? " + frete" : ""}
           </p>
+
+          {(() => {
+            // Parcelamento no cartão via InfinitePay: a taxa é
+            // repassada ao cliente, então cada parcela já inclui a
+            // taxa. O Pix continua sem taxa. Valores simulados — o
+            // valor exato é confirmado na página da InfinitePay.
+            const opts = installmentOptions(grandTotal);
+            // Só mostra quando o total já é o final (frete calculado
+            // ou frete grátis): as parcelas são sobre o valor que o
+            // cliente vai pagar de fato.
+            if (opts.length === 0) return null;
+            if (!allFreeShipping && freight === null) return null;
+            const max = opts[opts.length - 1];
+            return (
+              <div className="card" style={{ margin: "12px 0" }}>
+                <div className="card-body">
+                  <p style={{ marginTop: 0 }}>
+                    <strong>Pix:</strong> {brl(grandTotal)} (sem taxa)
+                  </p>
+                  <p>
+                    <strong>Cartão de crédito:</strong> em até {max.n}x de{" "}
+                    {brl(max.per)}
+                    {max.n > 1 ? " (com taxas)" : ""}
+                  </p>
+                  <details>
+                    <summary>Ver todas as parcelas</summary>
+                    <ul>
+                      {opts.map((o) => (
+                        <li key={o.n}>
+                          {o.n}x de {brl(o.per)}
+                          {o.n === 1
+                            ? " à vista"
+                            : ` — total ${brl(o.total)}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <p className="muted" style={{ marginBottom: 0 }}>
+                    Valores simulados com as taxas do InfinitePay
+                    (recebimento em 1 dia útil). O valor exato é
+                    confirmado na página da InfinitePay.
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
           <h2>Finalizar compra — sem criar conta</h2>
           <p className="muted">
