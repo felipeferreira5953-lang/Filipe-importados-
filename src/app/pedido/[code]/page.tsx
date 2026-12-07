@@ -155,9 +155,16 @@ export default function OrderPage({ params }: { params: { code: string } }) {
       </p>
       {typeof order.freight === "number" ? (
         <p className="muted">
-          Produtos: {brl(order.total - order.freight)} + Frete
-          {order.freightRegion ? ` (${order.freightRegion})` : ""}:{" "}
-          {brl(order.freight)}
+          Produtos: {brl(order.total - order.freight)} +{" "}
+          {order.freight === 0 ? (
+            <>Frete grátis</>
+          ) : (
+            <>
+              Frete
+              {order.freightRegion ? ` (${order.freightRegion})` : ""}:{" "}
+              {brl(order.freight)}
+            </>
+          )}
           {order.cep ? ` — CEP ${order.cep}` : ""}
         </p>
       ) : null}
