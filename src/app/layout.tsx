@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import { CartProvider, CartLink } from "@/lib/cart";
+import { PushBell } from "@/lib/PushBell";
 import { STORE } from "@/lib/firebase";
 
 export const metadata: Metadata = {
@@ -123,6 +124,7 @@ export default function RootLayout({
                   Meus pedidos
                 </Link>
                 <CartLink />
+                <PushBell />
               </nav>
             </div>
           </header>
