@@ -102,6 +102,18 @@ export function CartLink() {
   const { count } = useCart();
   return (
     <Link href="/carrinho">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          d="M3 4h2.2l2.3 12.2a1 1 0 0 0 1 .8h8.7a1 1 0 0 0 1-.8L20 8H6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="10" cy="20.4" r="1.3" fill="currentColor" />
+        <circle cx="17" cy="20.4" r="1.3" fill="currentColor" />
+      </svg>
       Carrinho
       {count > 0 ? (
         <span key={count} className="cart-badge" aria-label={`${count} item(ns) no carrinho`}>
