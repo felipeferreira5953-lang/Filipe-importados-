@@ -45,5 +45,14 @@ service cloud.firestore {
       // interface — endurecer com Firebase Auth depois.
       allow delete: if true;
     }
+
+    match /settings/{docId} {
+      // Tabela de frete do lojista (documento "freight"), lida no
+      // checkout e editada na área do lojista (aba "Frete").
+      // Mesmo nível MVP das outras coleções: sem Firebase Auth
+      // nesta versão, a proteção é a senha do admin na interface.
+      allow read: if true;
+      allow create, update: if true;
+    }
   }
 }
