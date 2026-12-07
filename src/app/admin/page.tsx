@@ -17,6 +17,7 @@ import { brl, whatsappLink } from "@/lib/format";
 import {
   DEFAULT_FREIGHT_BY_SIZE,
   FREIGHT_REGIONS,
+  classifySize,
   formatCep,
   loadFreightSettings,
   saveFreightSettings,
@@ -96,6 +97,29 @@ export default function AdminPage() {
     widthCm: "",
     heightCm: "",
   });
+
+  // Muda um campo de peso/medida e já identifica o tamanho do
+  // produto sozinho (pequeno/médio/grande) para o frete. O tamanho
+  // continua editável no campo "Tamanho" se o lojista quiser mudar.
+  function setMeasure(
+    field: "weightKg" | "lengthCm" | "widthCm" | "heightCm",
+    value: string
+  ) {
+    const next = { ...form, [field]: value };
+    const num = (v: string): number | null => {
+      const n = Number(v.replace(",", "."));
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    setForm({
+      ...next,
+      size: classifySize({
+        weightKg: num(next.weightKg),
+        lengthCm: num(next.lengthCm),
+        widthCm: num(next.widthCm),
+        heightCm: num(next.heightCm),
+      }),
+    });
+  }
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -521,8 +545,9 @@ export default function AdminPage() {
               </select>
             </label>
             <p className="muted" style={{ margin: 0 }}>
-              Pequeno: cabo, película, adaptador. Médio: smartwatch, mini
-              caixa de som. Grande: caixa de som grande, ventilador. O
+              O tamanho é detectado sozinho pelo peso e pelas medidas
+              abaixo: pequeno até 0,5 kg e 25 cm; médio até 2 kg e 45 cm;
+              grande acima disso. Pode mudar no campo acima se quiser. O
               frete do pedido é o do maior produto do carrinho.
             </p>
             <label>
@@ -566,17 +591,17 @@ export default function AdminPage() {
             </label>
             <p className="muted" style={{ margin: 0 }}>
               Peso e tamanho — opcional, só para produtos de marketplace
-              (que pagam frete). Servem para cotar o frete real dos
-              Correios. Produtos do Paraguai (frete grátis) não precisam.
+              (que pagam frete). O tamanho é detectado sozinho por aqui e
+              o peso e as medidas também servem para cotar o frete real
+              dos Correios. Produtos do Paraguai (frete grátis) não
+              precisam.
             </p>
             <label>
               Peso (kg) — para calcular o frete dos Correios
               <input
                 inputMode="decimal"
                 value={form.weightKg}
-                onChange={(e) =>
-                  setForm({ ...form, weightKg: e.target.value })
-                }
+                onChange={(e) => setMeasure("weightKg", e.target.value)}
                 placeholder="Ex.: 0.5"
               />
             </label>
@@ -585,9 +610,7 @@ export default function AdminPage() {
               <input
                 inputMode="decimal"
                 value={form.lengthCm}
-                onChange={(e) =>
-                  setForm({ ...form, lengthCm: e.target.value })
-                }
+                onChange={(e) => setMeasure("lengthCm", e.target.value)}
                 placeholder="Ex.: 20"
               />
             </label>
@@ -596,9 +619,7 @@ export default function AdminPage() {
               <input
                 inputMode="decimal"
                 value={form.widthCm}
-                onChange={(e) =>
-                  setForm({ ...form, widthCm: e.target.value })
-                }
+                onChange={(e) => setMeasure("widthCm", e.target.value)}
                 placeholder="Ex.: 15"
               />
             </label>
@@ -607,9 +628,7 @@ export default function AdminPage() {
               <input
                 inputMode="decimal"
                 value={form.heightCm}
-                onChange={(e) =>
-                  setForm({ ...form, heightCm: e.target.value })
-                }
+                onChange={(e) => setMeasure("heightCm", e.target.value)}
                 placeholder="Ex.: 10"
               />
             </label>
