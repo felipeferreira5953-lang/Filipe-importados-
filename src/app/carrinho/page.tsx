@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -22,7 +22,12 @@ import {
   regionFromUF,
   type FreightTable,
 } from "@/lib/freight";
-import type { FreightRegion, Order, OrderItem } from "@/lib/types";
+import type {
+  FreightQuoteOption,
+  FreightRegion,
+  Order,
+  OrderItem,
+} from "@/lib/types";
 
 export default function CartPage() {
   const { items, total, setQty, remove, clear } = useCart();
@@ -45,14 +50,113 @@ export default function CartPage() {
   const [cepError, setCepError] = useState("");
   const [manualUf, setManualUf] = useState("");
 
+  // Frete grátis: se TODOS os produtos do carrinho forem de fornecedor
+  // do Paraguai com frete grátis, o pedido não cobra frete e o CEP não
+  // é preciso para calcular o frete (continua sendo pedido no endereço).
+  const allFreeShipping =
+    items.length > 0 && items.every((i) => i.product.freeShipping);
+  const someFreeShipping =
+    !allFreeShipping && items.some((i) => i.product.freeShipping);
+  // Frete efetivo: 0 quando tudo é frete grátis; senão o cotado.
+  const effectiveFreight = allFreeShipping ? 0 : freight;
+
+  const grandTotal = total + (effectiveFreight ?? 0);
+
+  // Cotação de frete: "table" = tabela por região do lojista;
+  // "melhorenvio" = frete real dos Correios (PAC/SEDEX), com opções
+  // para o cliente escolher. Sem token do Melhor Envio, sem CEP de
+  // origem ou sem peso/dimensões, a rota devolve a tabela.
+  const [quoteSource, setQuoteSource] = useState<
+    "table" | "melhorenvio" | null
+  >(null);
+  const [quoteOptions, setQuoteOptions] = useState<FreightQuoteOption[]>([]);
+  const [selectedOptionId, setSelectedOptionId] = useState("");
+  const [quoting, setQuoting] = useState(false);
+  // Ignora respostas de cotações antigas (o cliente digitou outro
+  // CEP ou mudou a quantidade enquanto a anterior carregava).
+  const quoteReqId = useRef(0);
+
   useEffect(() => {
     const db = getDb();
     if (!db) return;
     loadFreightTable(db).then(setFreightTable);
   }, []);
 
+  // Pergunta o frete ao servidor: ele tenta o Melhor Envio (frete
+  // real) e cai na tabela quando não dá para cotar. O CEP já foi
+  // validado por quem chama (ViaCEP ou escolha manual do estado).
+  const requestQuote = useCallback(
+    async (
+      region: FreightRegion,
+      cepDigits: string
+    ): Promise<void> => {
+      if (items.length === 0) return;
+      const myId = ++quoteReqId.current;
+      setQuoting(true);
+      try {
+        const res = await fetch("/api/freight/quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cep: cepDigits,
+            region,
+            items: items.map((i) => ({
+              productId: i.product.id,
+              quantity: i.quantity,
+            })),
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          source?: string;
+          freight?: number | null;
+          options?: FreightQuoteOption[];
+        };
+        if (quoteReqId.current !== myId) return;
+        if (data.source === "melhorenvio" && data.options?.length) {
+          const options = [...data.options].sort(
+            (a, b) => a.price - b.price
+          );
+          setQuoteOptions(options);
+          setSelectedOptionId(options[0].id);
+          setFreight(options[0].price);
+          setQuoteSource("melhorenvio");
+        } else {
+          setQuoteOptions([]);
+          setSelectedOptionId("");
+          setQuoteSource("table");
+          setFreight(
+            typeof data.freight === "number" ? data.freight : null
+          );
+        }
+      } catch {
+        if (quoteReqId.current !== myId) return;
+        // Sem resposta do servidor: usa a tabela que já foi carregada.
+        setQuoteOptions([]);
+        setSelectedOptionId("");
+        setQuoteSource("table");
+        setFreight(freightForRegion(freightTable, region));
+      } finally {
+        if (quoteReqId.current === myId) setQuoting(false);
+      }
+    },
+    [freightTable, items]
+  );
+
+  // Se a quantidade mudar depois do CEP, a cotação pode ficar
+  // desatualizada: consulta o frete de novo com o CEP que já foi
+  // digitado (o frete grátis dispensa a consulta).
+  const itemsSignature = items
+    .map((i) => `${i.product.id}:${i.quantity}`)
+    .join(",");
+  useEffect(() => {
+    if (cepRegion && !allFreeShipping) {
+      void requestQuote(cepRegion, cep.replace(/\D/g, ""));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsSignature]);
+
   // Quando o CEP fica completo (8 dígitos), busca a cidade/UF no
-  // ViaCEP e calcula o frete pela tabela do lojista.
+  // ViaCEP e cota o frete (real, via Melhor Envio, ou tabela).
   async function handleCepChange(value: string) {
     const formatted = formatCep(value);
     setCep(formatted);
@@ -63,6 +167,9 @@ export default function CartPage() {
       setCepUf("");
       setCepRegion(null);
       setFreight(null);
+      setQuoteOptions([]);
+      setSelectedOptionId("");
+      setQuoteSource(null);
       return;
     }
     setLookingUpCep(true);
@@ -71,13 +178,16 @@ export default function CartPage() {
       setCepCity(found.city);
       setCepUf(found.uf);
       setCepRegion(found.region);
-      setFreight(freightForRegion(freightTable, found.region));
       setManualUf("");
+      await requestQuote(found.region, formatted.replace(/\D/g, ""));
     } catch (err) {
       setCepCity("");
       setCepUf("");
       setCepRegion(null);
       setFreight(null);
+      setQuoteOptions([]);
+      setSelectedOptionId("");
+      setQuoteSource(null);
       setCepError(
         err instanceof Error
           ? err.message
@@ -89,38 +199,33 @@ export default function CartPage() {
   }
 
   // Fallback quando o ViaCEP falha: o cliente escolhe o estado
-  // numa lista e o frete sai da tabela do lojista pela região.
+  // numa lista e o frete sai da tabela do lojista pela região
+  // (ou da cotação real, se o CEP digitado for válido).
   function handleManualUf(uf: string) {
     setManualUf(uf);
     if (!uf) {
       setCepRegion(null);
       setFreight(null);
+      setQuoteOptions([]);
+      setSelectedOptionId("");
+      setQuoteSource(null);
       return;
     }
     const region = regionFromUF(uf);
     if (!region) {
       setCepRegion(null);
       setFreight(null);
+      setQuoteOptions([]);
+      setSelectedOptionId("");
+      setQuoteSource(null);
       return;
     }
     setCepUf(uf);
     setCepCity("");
     setCepRegion(region);
-    setFreight(freightForRegion(freightTable, region));
     setCepError("");
+    void requestQuote(region, cep.replace(/\D/g, ""));
   }
-
-  // Frete grátis: se TODOS os produtos do carrinho forem de fornecedor
-  // do Paraguai com frete grátis, o pedido não cobra frete e o CEP não
-  // é preciso para calcular o frete (continua sendo pedido no endereço).
-  const allFreeShipping =
-    items.length > 0 && items.every((i) => i.product.freeShipping);
-  const someFreeShipping =
-    !allFreeShipping && items.some((i) => i.product.freeShipping);
-  // Frete efetivo: 0 quando tudo é frete grátis; senão o da tabela.
-  const effectiveFreight = allFreeShipping ? 0 : freight;
-
-  const grandTotal = total + (effectiveFreight ?? 0);
 
   async function checkout(e: React.FormEvent) {
     e.preventDefault();
@@ -168,7 +273,13 @@ export default function CartPage() {
       // InfinitePay, e o estoque continua baixando só na confirmação).
       // Frete grátis: effectiveFreight é 0 e o pedido guarda frete 0;
       // os campos de CEP/região só vão quando o cliente digitou o CEP.
+      // Quando o frete veio da cotação real, guarda também o serviço
+      // escolhido (ex.: "Correios PAC").
       const cepDigits = cep.replace(/\D/g, "");
+      const chosenOption =
+        quoteSource === "melhorenvio"
+          ? quoteOptions.find((o) => o.id === selectedOptionId)
+          : undefined;
       const order: Omit<Order, "id"> = {
         code,
         customerName: name.trim(),
@@ -182,6 +293,7 @@ export default function CartPage() {
         stockDecremented: false,
         freight: effectiveFreight ?? 0,
         createdAt: Date.now(),
+        ...(chosenOption ? { freightService: chosenOption.name } : {}),
         ...(cepDigits ? { cep: cepDigits } : {}),
         ...(cepUf ? { uf: cepUf } : {}),
         ...(cepRegion ? { freightRegion: cepRegion } : {}),
@@ -311,11 +423,54 @@ export default function CartPage() {
               <strong>Frete grátis</strong> — todos os produtos deste pedido
               têm frete grátis.
             </p>
+          ) : quoting ? (
+            <p className="muted">Consultando o frete...</p>
+          ) : quoteSource === "melhorenvio" && quoteOptions.length > 0 ? (
+            <div>
+              <p>
+                <strong>Frete real dos Correios</strong> — escolha uma opção:
+              </p>
+              {quoteOptions.map((opt) => (
+                <label
+                  key={opt.id}
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "center",
+                    margin: "6px 0",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="freight-option"
+                    style={{ width: "auto" }}
+                    checked={selectedOptionId === opt.id}
+                    onChange={() => {
+                      setSelectedOptionId(opt.id);
+                      setFreight(opt.price);
+                    }}
+                  />
+                  <span>
+                    {opt.name} — <strong>{brl(opt.price)}</strong>
+                    {opt.deliveryTime
+                      ? ` · ${opt.deliveryTime} dias úteis`
+                      : ""}
+                  </span>
+                </label>
+              ))}
+            </div>
           ) : freight !== null && cepRegion ? (
-            <p>
-              Frete para {cepCity ? `${cepCity} - ` : ""}
-              {cepUf} ({cepRegion}): <strong>{brl(freight)}</strong>
-            </p>
+            <>
+              <p>
+                Frete para {cepCity ? `${cepCity} - ` : ""}
+                {cepUf} ({cepRegion}): <strong>{brl(freight)}</strong>
+              </p>
+              <p className="muted">
+                Frete pela tabela da loja — cadastre peso e dimensões do
+                produto e o CEP de origem no admin para cotar o frete real
+                dos Correios.
+              </p>
+            </>
           ) : (
             <p className="muted">
               Digite seu CEP abaixo para calcular o frete.
