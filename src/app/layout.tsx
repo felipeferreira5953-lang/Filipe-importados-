@@ -5,9 +5,9 @@ import { CartProvider, CartLink } from "@/lib/cart";
 import { STORE } from "@/lib/firebase";
 
 export const metadata: Metadata = {
-  title: "Filipe Importados | Produtos importados com frete incluso",
+  title: "Filipe Importados | Produtos importados com frete calculado pelo CEP",
   description:
-    "Loja de produtos importados com frete incluso no preço. Pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+    "Loja de produtos importados. Frete calculado pelo seu CEP, pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
   keywords: [
     "Filipe Importados",
     "produtos importados",
@@ -23,9 +23,9 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
-    title: "Filipe Importados | Produtos importados com frete incluso",
+    title: "Filipe Importados | Produtos importados com frete calculado pelo CEP",
     description:
-      "Loja de produtos importados com frete incluso no preço. Pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+      "Loja de produtos importados. Frete calculado pelo seu CEP, pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
     url: "https://filipe-importados.vercel.app",
     siteName: "Filipe Importados",
     locale: "pt_BR",
@@ -41,9 +41,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary",
-    title: "Filipe Importados | Produtos importados com frete incluso",
+    title: "Filipe Importados | Produtos importados com frete calculado pelo CEP",
     description:
-      "Loja de produtos importados com frete incluso no preço. Pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+      "Loja de produtos importados. Frete calculado pelo seu CEP, pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
     images: ["/icons/icon-512.png"],
   },
   manifest: "/manifest.webmanifest",
@@ -92,9 +92,9 @@ export default function RootLayout({
             <div className="footer-inner">
               <div className="footer-block">
                 <p>
-                  <strong>Filipe Importados</strong> — frete já incluso no
-                  preço. Prazo de entrega: a combinar / confirmar com o
-                  lojista.
+                  <strong>Filipe Importados</strong> — frete calculado
+                  pelo CEP no checkout. Prazo de entrega: a combinar /
+                  confirmar com o lojista.
                 </p>
               </div>
               <div className="footer-block">

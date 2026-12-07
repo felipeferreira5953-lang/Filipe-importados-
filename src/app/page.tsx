@@ -86,7 +86,7 @@ export default function HomePage() {
             Importados
           </p>
           <h1 className="hero-title">
-            Produtos importados com frete incluso
+            Produtos importados direto na sua casa
           </h1>
           <p className="hero-text">
             Grande variedade • Pagamento via Pix • Entrega combinada
@@ -104,8 +104,8 @@ export default function HomePage() {
                   strokeLinejoin="round"
                 />
               </svg>
-              <span className="hero-badge-full">Frete incluso no preço</span>
-              <span className="hero-badge-short">Frete incluso</span>
+              <span className="hero-badge-full">Frete calculado pelo CEP</span>
+              <span className="hero-badge-short">Frete pelo CEP</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -147,7 +147,7 @@ export default function HomePage() {
           <strong>Pagamento via Pix</strong>
         </li>
         <li className="trust-item">
-          <strong>Frete incluso</strong>
+          <strong>Frete calculado pelo CEP</strong>
         </li>
         <li className="trust-item">
           <strong>Entrega em casa</strong>
