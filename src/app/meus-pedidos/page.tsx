@@ -78,9 +78,16 @@ export default function MyOrdersPage() {
             </p>
             {typeof o.freight === "number" ? (
               <p className="muted">
-                Produtos: {brl(o.total - o.freight)} + Frete
-                {o.freightRegion ? ` (${o.freightRegion})` : ""}:{" "}
-                {brl(o.freight)}
+                Produtos: {brl(o.total - o.freight)} +{" "}
+                {o.freight === 0 ? (
+                  <>Frete grátis</>
+                ) : (
+                  <>
+                    Frete
+                    {o.freightRegion ? ` (${o.freightRegion})` : ""}:{" "}
+                    {brl(o.freight)}
+                  </>
+                )}
               </p>
             ) : null}
             <ul>
