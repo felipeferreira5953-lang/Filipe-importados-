@@ -87,6 +87,8 @@ export default function AdminPage() {
     stock: "",
     photoUrl: "",
     description: "",
+    // Link do anúncio do fornecedor (Shopee) — só o lojista vê.
+    supplierUrl: "",
     freeShipping: false,
     // Tamanho para o frete por tamanho (P/M/G).
     size: "P" as ProductSize,
@@ -256,6 +258,9 @@ export default function AdminPage() {
       stock,
       photoUrl: form.photoUrl.trim(),
       description: form.description.trim(),
+      // Link do anúncio do fornecedor (Shopee) — só o lojista vê,
+      // no admin, para comprar o produto certo quando chega o pedido.
+      supplierUrl: form.supplierUrl.trim(),
       // Tamanho para o frete por tamanho: o frete do pedido é o do
       // MAIOR produto do carrinho.
       size: form.size,
@@ -285,6 +290,7 @@ export default function AdminPage() {
       stock: "",
       photoUrl: "",
       description: "",
+      supplierUrl: "",
       freeShipping: false,
       size: "P",
       weightKg: "",
@@ -304,6 +310,7 @@ export default function AdminPage() {
       stock: String(p.stock),
       photoUrl: p.photoUrl || "",
       description: p.description || "",
+      supplierUrl: p.supplierUrl || "",
       freeShipping: p.freeShipping ?? false,
       size: p.size ?? "P",
       weightKg: p.weightKg != null ? String(p.weightKg) : "",
@@ -589,6 +596,21 @@ export default function AdminPage() {
                 }
               />
             </label>
+            <label>
+              Link do fornecedor (Shopee) — só você vê
+              <input
+                value={form.supplierUrl}
+                onChange={(e) =>
+                  setForm({ ...form, supplierUrl: e.target.value })
+                }
+                placeholder="https://shopee.com.br/..."
+              />
+            </label>
+            <p className="muted" style={{ margin: 0 }}>
+              Cole aqui o link do anúncio na Shopee. Quando chegar um
+              pedido, o botão “Comprar na Shopee” abre direto o anúncio
+              certo, sem você precisar pesquisar.
+            </p>
             <p className="muted" style={{ margin: 0 }}>
               Peso e tamanho — opcional, só para produtos de marketplace
               (que pagam frete). O tamanho é detectado sozinho por aqui e
@@ -708,6 +730,18 @@ export default function AdminPage() {
                       <>
                         <br />
                         <span className="badge badge-free">Frete grátis</span>
+                      </>
+                    ) : null}
+                    {p.supplierUrl ? (
+                      <>
+                        <br />
+                        <a
+                          href={p.supplierUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          🛒 Comprar na Shopee
+                        </a>
                       </>
                     ) : null}
                   </td>
@@ -840,11 +874,28 @@ export default function AdminPage() {
                   ) : null}
                 </p>
                 <ul>
-                  {o.items.map((i, idx) => (
-                    <li key={idx}>
-                      {i.quantity}x {i.name} — {brl(i.price * i.quantity)}
-                    </li>
-                  ))}
+                  {o.items.map((i, idx) => {
+                    const supplierUrl =
+                      products.find((p) => p.id === i.productId)
+                        ?.supplierUrl || "";
+                    return (
+                      <li key={idx}>
+                        {i.quantity}x {i.name} — {brl(i.price * i.quantity)}
+                        {supplierUrl ? (
+                          <>
+                            {" — "}
+                            <a
+                              href={supplierUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              🛒 Comprar na Shopee
+                            </a>
+                          </>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
                 <p className="muted">
                   Cliente marcou “Já paguei”:{" "}
