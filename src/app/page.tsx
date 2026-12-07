@@ -1,15 +1,50 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { collection, getDocs, orderBy, query } from "firebase/firestore";
+import { collection, getDocs, limit, orderBy, query, startAfter } from "firebase/firestore";
+import type { DocumentData, Firestore, QueryDocumentSnapshot } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
 import { loadReviewStats } from "@/lib/reviews";
 import { Stars } from "@/lib/Stars";
 import type { Product } from "@/lib/types";
+
+// Vitrine paginada: 5 produtos por vez, do mais novo ao mais antigo.
+// Cada visita gasta poucas leituras do banco, p/ caber mais gente no
+// plano grátis. O botão "Ver mais produtos" busca a próxima página.
+const PAGE_SIZE = 5;
+
+// Lê uma página de produtos do banco. Devolve os produtos, o último
+// documento lido (p/ buscar a próxima página) e se ainda há mais.
+async function fetchPage(
+  db: Firestore,
+  after: QueryDocumentSnapshot<DocumentData> | null
+): Promise<{
+  items: Product[];
+  last: QueryDocumentSnapshot<DocumentData> | null;
+  more: boolean;
+}> {
+  const snap = await getDocs(
+    query(
+      collection(db, "products"),
+      orderBy("createdAt", "desc"),
+      ...(after ? [startAfter(after)] : []),
+      limit(PAGE_SIZE)
+    )
+  );
+  const items = snap.docs.map((d) => ({
+    id: d.id,
+    ...(d.data() as Omit<Product, "id">),
+  }));
+  return {
+    items,
+    last: snap.docs[snap.docs.length - 1] ?? null,
+    more: snap.docs.length === PAGE_SIZE,
+  };
+}
 
 export default function HomePage() {
   const { add, count, items } = useCart();
@@ -21,6 +56,15 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("todas");
+  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Refs espelham o estado da paginação p/ as funções de carregar
+  // (que são estáveis) sempre enxergarem o valor atual.
+  const lastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const hasMoreRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const loadingAllRef = useRef(false);
   // Feedback ao adicionar: o botão vira "Adicionado ✓" por um
   // instante e depois a loja leva o cliente para o carrinho.
   const [addedId, setAddedId] = useState<string | null>(null);
@@ -45,6 +89,51 @@ export default function HomePage() {
     }, 650);
   }
 
+  // Busca a próxima página (5 produtos) e soma aos já carregados.
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || !hasMoreRef.current) return;
+    const db = getDb();
+    if (!db) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const page = await fetchPage(db, lastDocRef.current);
+      setProducts((prev) => [...prev, ...page.items]);
+      lastDocRef.current = page.last;
+      setLastDoc(page.last);
+      hasMoreRef.current = page.more;
+      setHasMore(page.more);
+    } catch {
+      // Mantém os produtos já carregados; o cliente pode tentar de novo.
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, []);
+
+  // Carrega o restante do catálogo, página por página. Usado quando o
+  // cliente busca ou filtra por categoria, p/ a busca ver tudo.
+  const loadAll = useCallback(async () => {
+    if (loadingAllRef.current) return;
+    const db = getDb();
+    if (!db) return;
+    loadingAllRef.current = true;
+    try {
+      while (hasMoreRef.current) {
+        const page = await fetchPage(db, lastDocRef.current);
+        setProducts((prev) => [...prev, ...page.items]);
+        lastDocRef.current = page.last;
+        setLastDoc(page.last);
+        hasMoreRef.current = page.more;
+        setHasMore(page.more);
+      }
+    } catch {
+      // Mantém os produtos já carregados.
+    } finally {
+      loadingAllRef.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     async function load() {
       const db = getDb();
@@ -53,12 +142,12 @@ export default function HomePage() {
         return;
       }
       try {
-        const snap = await getDocs(
-          query(collection(db, "products"), orderBy("createdAt", "desc"))
-        );
-        setProducts(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }))
-        );
+        const page = await fetchPage(db, null);
+        setProducts(page.items);
+        lastDocRef.current = page.last;
+        setLastDoc(page.last);
+        hasMoreRef.current = page.more;
+        setHasMore(page.more);
         try {
           setReviewStats(await loadReviewStats(db));
         } catch {
@@ -72,6 +161,15 @@ export default function HomePage() {
     }
     load();
   }, []);
+
+  // Busca e filtro por categoria precisam enxergar o catálogo inteiro:
+  // quando o cliente usa um dos dois, carrega o restante dos produtos.
+  const filtering = search.trim() !== "" || category !== "todas";
+  useEffect(() => {
+    if (filtering && hasMore) {
+      loadAll();
+    }
+  }, [search, category, hasMore, filtering, loadAll]);
 
   const categories = useMemo(
     () => ["todas", ...Array.from(new Set(products.map((p) => p.category)))],
@@ -195,7 +293,9 @@ export default function HomePage() {
       <p className="muted">
         {loading
           ? "Carregando produtos..."
-          : `${filtered.length} produto(s) — Carrinho: ${count} item(ns)`}
+          : filtering && hasMore
+            ? "Buscando em todos os produtos..."
+            : `Mostrando ${filtering ? filtered.length : products.length} produto(s) — Carrinho: ${count} item(ns)`}
       </p>
 
       {!loading && products.length === 0 && (
@@ -262,6 +362,25 @@ export default function HomePage() {
           </article>
         ))}
       </div>
+
+      {!loading && hasMore && !filtering && (
+        <div style={{ textAlign: "center", marginTop: 20 }}>
+          <button
+            type="button"
+            className="hero-button"
+            onClick={loadMore}
+            disabled={loadingMore}
+            style={{
+              border: "none",
+              cursor: "pointer",
+              fontFamily: "inherit",
+              fontSize: "1rem",
+            }}
+          >
+            {loadingMore ? "Carregando..." : "Ver mais produtos"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
