@@ -151,8 +151,16 @@ export default function OrderPage({ params }: { params: { code: string } }) {
       </p>
       <p>
         Cliente: {order.customerName} — Total:{" "}
-        <span className="price">{brl(order.total)}</span> (frete incluso)
+        <span className="price">{brl(order.total)}</span>
       </p>
+      {typeof order.freight === "number" ? (
+        <p className="muted">
+          Produtos: {brl(order.total - order.freight)} + Frete
+          {order.freightRegion ? ` (${order.freightRegion})` : ""}:{" "}
+          {brl(order.freight)}
+          {order.cep ? ` — CEP ${order.cep}` : ""}
+        </p>
+      ) : null}
 
       <h2>Pagar com Pix ou cartão (InfinitePay)</h2>
       <div className="notice">
