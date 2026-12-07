@@ -124,13 +124,18 @@ para quem preferir colar um link de imagem.
 > Não há ambiente de testes na InfinitePay: o teste é uma compra real
 > de R$ 1,00, com estorno depois no app da InfinitePay.
 
-## Frete por CEP (tabela do lojista)
+## Frete por CEP (tabela do lojista, por tamanho e região)
 
 O frete NÃO é o frete exato da Shopee — não existe conexão para isso.
-É uma tabela do lojista, por região, guardada no Firestore
-(coleção `settings`, documento `freight`) e editável na área do
-lojista, aba **Frete**. Valores iniciais: Nordeste R$ 15, Sudeste
-R$ 20, Sul R$ 22, Centro-Oeste R$ 22, Norte R$ 30.
+É uma tabela do lojista, por tamanho (P/M/G) e região, guardada no
+Firestore (coleção `settings`, documento `freight`) e editável na
+área do lojista, aba **Frete**. O frete cobrado é o do MAIOR produto
+do pedido. Valores iniciais (frete real da Shopee consultado em
+07/12/2026, Entrega Padrão sem cupom, com margem): Pequeno —
+Nordeste R$ 16, Sudeste R$ 10, Sul R$ 12, Centro-Oeste R$ 15, Norte
+R$ 24; Médio — Nordeste R$ 25, Sudeste R$ 12, Sul R$ 18,
+Centro-Oeste R$ 25, Norte R$ 36; Grande — Nordeste R$ 44, Sudeste
+R$ 28, Sul R$ 33, Centro-Oeste R$ 42, Norte R$ 64.
 
 No checkout o cliente digita o CEP; a loja consulta o ViaCEP
 (gratuito, sem chave) para descobrir a cidade/UF, acha a região e
