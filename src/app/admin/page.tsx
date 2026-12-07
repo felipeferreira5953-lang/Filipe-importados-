@@ -15,19 +15,21 @@ import { getDb } from "@/lib/firebase";
 import { uploadPhoto } from "@/lib/uploadPhoto";
 import { brl, whatsappLink } from "@/lib/format";
 import {
-  DEFAULT_FREIGHT,
+  DEFAULT_FREIGHT_BY_SIZE,
   FREIGHT_REGIONS,
   formatCep,
   loadFreightSettings,
   saveFreightSettings,
-  type FreightTable,
+  type FreightBySize,
 } from "@/lib/freight";
 import {
   ORDER_STATUS_LABELS,
+  PRODUCT_SIZE_LABELS,
   type FreightRegion,
   type Order,
   type OrderStatus,
   type Product,
+  type ProductSize,
 } from "@/lib/types";
 
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
@@ -43,16 +45,33 @@ export default function AdminPage() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
-  // Tabela de frete do lojista, por região (editável na aba "Frete").
-  const [freightForm, setFreightForm] = useState<Record<FreightRegion, string>>(
-    {
-      Nordeste: String(DEFAULT_FREIGHT.Nordeste),
-      Sudeste: String(DEFAULT_FREIGHT.Sudeste),
-      Sul: String(DEFAULT_FREIGHT.Sul),
-      "Centro-Oeste": String(DEFAULT_FREIGHT["Centro-Oeste"]),
-      Norte: String(DEFAULT_FREIGHT.Norte),
-    }
-  );
+  // Tabela de frete do lojista, por tamanho e região (editável na
+  // aba "Frete").
+  const [freightForm, setFreightForm] = useState<
+    Record<ProductSize, Record<FreightRegion, string>>
+  >({
+    P: {
+      Nordeste: String(DEFAULT_FREIGHT_BY_SIZE.P.Nordeste),
+      Sudeste: String(DEFAULT_FREIGHT_BY_SIZE.P.Sudeste),
+      Sul: String(DEFAULT_FREIGHT_BY_SIZE.P.Sul),
+      "Centro-Oeste": String(DEFAULT_FREIGHT_BY_SIZE.P["Centro-Oeste"]),
+      Norte: String(DEFAULT_FREIGHT_BY_SIZE.P.Norte),
+    },
+    M: {
+      Nordeste: String(DEFAULT_FREIGHT_BY_SIZE.M.Nordeste),
+      Sudeste: String(DEFAULT_FREIGHT_BY_SIZE.M.Sudeste),
+      Sul: String(DEFAULT_FREIGHT_BY_SIZE.M.Sul),
+      "Centro-Oeste": String(DEFAULT_FREIGHT_BY_SIZE.M["Centro-Oeste"]),
+      Norte: String(DEFAULT_FREIGHT_BY_SIZE.M.Norte),
+    },
+    G: {
+      Nordeste: String(DEFAULT_FREIGHT_BY_SIZE.G.Nordeste),
+      Sudeste: String(DEFAULT_FREIGHT_BY_SIZE.G.Sudeste),
+      Sul: String(DEFAULT_FREIGHT_BY_SIZE.G.Sul),
+      "Centro-Oeste": String(DEFAULT_FREIGHT_BY_SIZE.G["Centro-Oeste"]),
+      Norte: String(DEFAULT_FREIGHT_BY_SIZE.G.Norte),
+    },
+  });
   const [freightSaved, setFreightSaved] = useState("");
   const [savingFreight, setSavingFreight] = useState(false);
   // CEP de origem (de onde o pacote sai) — necessário para cotar o
@@ -68,6 +87,8 @@ export default function AdminPage() {
     photoUrl: "",
     description: "",
     freeShipping: false,
+    // Tamanho para o frete por tamanho (P/M/G).
+    size: "P" as ProductSize,
     // Peso e dimensões (só para produtos de marketplace, que pagam
     // frete — servem para cotar o frete real dos Correios).
     weightKg: "",
@@ -135,9 +156,15 @@ export default function AdminPage() {
       const db = getDb();
       if (db) {
         loadFreightSettings(db).then((settings) => {
-          const next = {} as Record<FreightRegion, string>;
-          for (const region of FREIGHT_REGIONS) {
-            next[region] = String(settings.table[region]);
+          const next = {} as Record<
+            ProductSize,
+            Record<FreightRegion, string>
+          >;
+          for (const size of ["P", "M", "G"] as const) {
+            next[size] = {} as Record<FreightRegion, string>;
+            for (const region of FREIGHT_REGIONS) {
+              next[size][region] = String(settings.bySize[size][region]);
+            }
           }
           setFreightForm(next);
           setOriginCep(
@@ -205,6 +232,9 @@ export default function AdminPage() {
       stock,
       photoUrl: form.photoUrl.trim(),
       description: form.description.trim(),
+      // Tamanho para o frete por tamanho: o frete do pedido é o do
+      // MAIOR produto do carrinho.
+      size: form.size,
       // Frete grátis (Paraguai): o cliente não paga frete por este
       // produto; se o carrinho todo for assim, o pedido sai sem frete.
       freeShipping: form.freeShipping,
@@ -232,6 +262,7 @@ export default function AdminPage() {
       photoUrl: "",
       description: "",
       freeShipping: false,
+      size: "P",
       weightKg: "",
       lengthCm: "",
       widthCm: "",
@@ -250,6 +281,7 @@ export default function AdminPage() {
       photoUrl: p.photoUrl || "",
       description: p.description || "",
       freeShipping: p.freeShipping ?? false,
+      size: p.size ?? "P",
       weightKg: p.weightKg != null ? String(p.weightKg) : "",
       lengthCm: p.lengthCm != null ? String(p.lengthCm) : "",
       widthCm: p.widthCm != null ? String(p.widthCm) : "",
@@ -314,21 +346,26 @@ export default function AdminPage() {
     }
   }
 
-  // Salva a tabela de frete do lojista (por região) e o CEP de origem
-  // no Firestore.
+  // Salva a tabela de frete do lojista (por tamanho e região) e o
+  // CEP de origem no Firestore.
   async function saveFreight(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setFreightSaved("");
     const db = getDb();
     if (!db) return setError("Firebase não configurado.");
-    const table = {} as FreightTable;
-    for (const region of FREIGHT_REGIONS) {
-      const value = Number(freightForm[region].replace(",", "."));
-      if (!Number.isFinite(value) || value < 0) {
-        return setError(`Valor inválido para o frete da região ${region}.`);
+    const bySize = {} as FreightBySize;
+    for (const size of ["P", "M", "G"] as const) {
+      bySize[size] = {} as Record<FreightRegion, number>;
+      for (const region of FREIGHT_REGIONS) {
+        const value = Number(freightForm[size][region].replace(",", "."));
+        if (!Number.isFinite(value) || value < 0) {
+          return setError(
+            `Valor inválido para o frete ${PRODUCT_SIZE_LABELS[size]} — ${region}.`
+          );
+        }
+        bySize[size][region] = value;
       }
-      table[region] = value;
     }
     const originDigits = originCep.replace(/\D/g, "");
     if (originDigits && originDigits.length !== 8) {
@@ -337,7 +374,7 @@ export default function AdminPage() {
     setSavingFreight(true);
     try {
       await saveFreightSettings(db, {
-        table,
+        bySize,
         ...(originDigits ? { originCep: originDigits } : {}),
       });
       setFreightSaved("Tabela de frete salva.");
@@ -468,6 +505,26 @@ export default function AdminPage() {
                 required
               />
             </label>
+            <label>
+              Tamanho — para o frete por tamanho
+              <select
+                value={form.size}
+                onChange={(e) =>
+                  setForm({ ...form, size: e.target.value as ProductSize })
+                }
+              >
+                {(["P", "M", "G"] as const).map((s) => (
+                  <option key={s} value={s}>
+                    {PRODUCT_SIZE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="muted" style={{ margin: 0 }}>
+              Pequeno: cabo, película, adaptador. Médio: smartwatch, mini
+              caixa de som. Grande: caixa de som grande, ventilador. O
+              frete do pedido é o do maior produto do carrinho.
+            </p>
             <label>
               Foto do produto (URL da imagem)
               <input
@@ -606,7 +663,10 @@ export default function AdminPage() {
                   <td>
                     {p.name}
                     <br />
-                    <span className="muted">{p.category}</span>
+                    <span className="muted">
+                      {p.category} ·{" "}
+                      {PRODUCT_SIZE_LABELS[p.size ?? "P"]}
+                    </span>
                     {p.weightKg != null ||
                     p.lengthCm != null ||
                     p.widthCm != null ||
@@ -657,12 +717,14 @@ export default function AdminPage() {
 
       {tab === "freight" && (
         <>
-          <h2>Frete por região</h2>
+          <h2>Frete por tamanho e região</h2>
           <p className="muted">
             Quando o cliente digita o CEP no checkout, a loja descobre a
-            região dele e soma o frete desta tabela ao pedido. É o SEU
-            frete — não é o frete da Shopee nem de outra plataforma.
-            Coloque um valor com folga para não levar prejuízo no envio.
+            região dele e soma o frete desta tabela ao pedido — o valor do
+            MAIOR produto do carrinho (pequeno, médio ou grande). É o SEU
+            frete — não é o frete da Shopee nem de outra plataforma. Os
+            valores iniciais vieram do frete real da Shopee, com margem
+            para não levar prejuízo no envio.
           </p>
           <p className="muted">
             Para cotar o frete REAL dos Correios (PAC e SEDEX, via Melhor
@@ -681,21 +743,31 @@ export default function AdminPage() {
                 placeholder="Ex.: 50000-000"
               />
             </label>
-            {FREIGHT_REGIONS.map((region) => (
-              <label key={region}>
-                {region} (R$)
-                <input
-                  value={freightForm[region]}
-                  onChange={(e) =>
-                    setFreightForm((f) => ({
-                      ...f,
-                      [region]: e.target.value,
-                    }))
-                  }
-                  placeholder="Ex.: 20"
-                  required
-                />
-              </label>
+            {(["P", "M", "G"] as const).map((size) => (
+              <div key={size}>
+                <h3 style={{ margin: "12px 0 4px" }}>
+                  {PRODUCT_SIZE_LABELS[size]}
+                </h3>
+                {FREIGHT_REGIONS.map((region) => (
+                  <label key={region}>
+                    {region} (R$)
+                    <input
+                      value={freightForm[size][region]}
+                      onChange={(e) =>
+                        setFreightForm((f) => ({
+                          ...f,
+                          [size]: {
+                            ...f[size],
+                            [region]: e.target.value,
+                          },
+                        }))
+                      }
+                      placeholder="Ex.: 20"
+                      required
+                    />
+                  </label>
+                ))}
+              </div>
             ))}
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
             {freightSaved ? (
