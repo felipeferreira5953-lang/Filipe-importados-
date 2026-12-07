@@ -89,7 +89,7 @@ export default function HomePage() {
             Produtos importados direto na sua casa
           </h1>
           <p className="hero-text">
-            Grande variedade • Pagamento via Pix • Entrega combinada
+            Grande variedade • Pagamento via Pix • Prazo confirmado no WhatsApp
           </p>
           <ul className="hero-badges" aria-label="Vantagens">
             <li>
