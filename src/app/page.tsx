@@ -6,12 +6,17 @@ import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
+import { loadReviewStats } from "@/lib/reviews";
+import { Stars } from "@/lib/Stars";
 import type { Product } from "@/lib/types";
 
 export default function HomePage() {
   const { add, count, items } = useCart();
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
+  const [reviewStats, setReviewStats] = useState<
+    Record<string, { avg: number; count: number }>
+  >({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("todas");
@@ -53,6 +58,11 @@ export default function HomePage() {
         setProducts(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }))
         );
+        try {
+          setReviewStats(await loadReviewStats(db));
+        } catch {
+          setReviewStats({});
+        }
       } catch {
         setProducts([]);
       } finally {
@@ -200,18 +210,37 @@ export default function HomePage() {
       <div className="grid">
         {filtered.map((p) => (
           <article key={p.id} className="card product-card">
-            {p.photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="product-photo" src={p.photoUrl} alt={p.name} />
-            ) : (
-              <div className="product-photo-placeholder">Sem foto</div>
-            )}
+            <a href={`/produto/${p.id}`} aria-label={`Ver ${p.name}`}>
+              {p.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="product-photo" src={p.photoUrl} alt={p.name} />
+              ) : (
+                <div className="product-photo-placeholder">Sem foto</div>
+              )}
+            </a>
             <div className="card-body">
               <span className="badge">{p.category}</span>{" "}
               {p.freeShipping ? (
                 <span className="badge badge-free">Frete grátis</span>
               ) : null}
-              <h2 style={{ margin: 0, fontSize: "1.05rem" }}>{p.name}</h2>
+              <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
+                <a className="product-name-link" href={`/produto/${p.id}`}>
+                  {p.name}
+                </a>
+              </h2>
+              {reviewStats[p.id] && reviewStats[p.id]!.count > 0 ? (
+                <p style={{ margin: 0 }}>
+                  <Stars
+                    value={reviewStats[p.id]!.avg}
+                    count={reviewStats[p.id]!.count}
+                    size="0.9rem"
+                  />
+                </p>
+              ) : (
+                <p className="muted" style={{ margin: 0 }}>
+                  Sem avaliações ainda
+                </p>
+              )}
               {p.description ? <p className="muted">{p.description}</p> : null}
               <p className="price product-price">{brl(p.price)}</p>
               <p className="muted">
