@@ -31,7 +31,9 @@ import {
   type OrderStatus,
   type Product,
   type ProductSize,
+  type Review,
 } from "@/lib/types";
+import { Stars } from "@/lib/Stars";
 
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
 
@@ -40,12 +42,16 @@ export default function AdminPage() {
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
-  const [tab, setTab] = useState<"products" | "orders" | "freight">(
-    "products"
-  );
+  const [tab, setTab] = useState<
+    "products" | "orders" | "freight" | "reviews"
+  >("products");
 
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(
+    null
+  );
   // Tabela de frete do lojista, por tamanho e região (editável na
   // aba "Frete").
   const [freightForm, setFreightForm] = useState<
@@ -174,6 +180,36 @@ export default function AdminPage() {
     setOrders(
       o.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
     );
+    const r = await getDocs(collection(db, "reviews"));
+    setReviews(
+      r.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<Review, "id">) }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    );
+  }
+
+  async function removeReview(reviewId: string) {
+    if (!window.confirm("Excluir esta avaliação?")) return;
+    setDeletingReviewId(reviewId);
+    try {
+      const res = await fetch("/api/admin/delete-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!data.ok) {
+        setError(data.error || "Não foi possível excluir a avaliação.");
+        return;
+      }
+      setReviews((list) => list.filter((r) => r.id !== reviewId));
+      setSaved("Avaliação excluída.");
+    } finally {
+      setDeletingReviewId(null);
+    }
   }
 
   useEffect(() => {
@@ -482,6 +518,12 @@ export default function AdminPage() {
           onClick={() => setTab("freight")}
         >
           Frete
+        </button>
+        <button
+          className={tab === "reviews" ? undefined : "secondary"}
+          onClick={() => setTab("reviews")}
+        >
+          Avaliações ({reviews.length})
         </button>
         <button
           className="secondary"
@@ -954,6 +996,60 @@ export default function AdminPage() {
               </div>
             </article>
           ))}
+        </>
+      )}
+
+      {tab === "reviews" && (
+        <>
+          <h2>Avaliações dos clientes</h2>
+          <p className="muted">
+            Avaliações com o selo “Compra verificada” são de clientes cujo
+            WhatsApp bate com um pedido pago deste produto. Você pode
+            excluir avaliações ofensivas ou falsas aqui.
+          </p>
+          {reviews.length === 0 ? (
+            <p className="muted">Nenhuma avaliação ainda.</p>
+          ) : null}
+          {reviews.map((r) => {
+            const productName =
+              products.find((p) => p.id === r.productId)?.name ||
+              "Produto removido";
+            return (
+              <article
+                key={r.id}
+                className="card"
+                style={{ marginBottom: 16 }}
+              >
+                <div className="card-body">
+                  <p className="review-head">
+                    <strong>{productName}</strong> — {r.name}{" "}
+                    <Stars value={r.rating} size="0.9rem" />
+                    {r.verified ? (
+                      <span className="badge badge-verified">
+                        Compra verificada ✓
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="review-comment">{r.comment}</p>
+                  <p className="muted review-date">
+                    {new Date(r.createdAt).toLocaleDateString("pt-BR")}
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => removeReview(r.id)}
+                      disabled={deletingReviewId === r.id}
+                    >
+                      {deletingReviewId === r.id
+                        ? "Excluindo..."
+                        : "Excluir avaliação"}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </>
       )}
     </>
