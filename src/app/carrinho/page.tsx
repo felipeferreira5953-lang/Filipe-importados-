@@ -14,13 +14,14 @@ import { useCart } from "@/lib/cart";
 import { brl, generateOrderCode, normalizeWhatsapp } from "@/lib/format";
 import {
   ALL_UFS,
-  DEFAULT_FREIGHT,
+  DEFAULT_FREIGHT_BY_SIZE,
   formatCep,
-  freightForRegion,
-  loadFreightTable,
+  freightForSizeRegion,
+  largestSize,
+  loadFreightSettings,
   lookupCep,
   regionFromUF,
-  type FreightTable,
+  type FreightBySize,
 } from "@/lib/freight";
 import type {
   FreightQuoteOption,
@@ -38,9 +39,9 @@ export default function CartPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Frete por CEP (tabela do lojista, por região).
-  const [freightTable, setFreightTable] =
-    useState<FreightTable>(DEFAULT_FREIGHT);
+  // Frete por CEP (tabela do lojista, por tamanho e região).
+  const [freightBySize, setFreightBySize] =
+    useState<FreightBySize>(DEFAULT_FREIGHT_BY_SIZE);
   const [cep, setCep] = useState("");
   const [cepCity, setCepCity] = useState("");
   const [cepUf, setCepUf] = useState("");
@@ -79,7 +80,9 @@ export default function CartPage() {
   useEffect(() => {
     const db = getDb();
     if (!db) return;
-    loadFreightTable(db).then(setFreightTable);
+    loadFreightSettings(db).then((settings) =>
+      setFreightBySize(settings.bySize)
+    );
   }, []);
 
   // Pergunta o frete ao servidor: ele tenta o Melhor Envio (frete
@@ -130,16 +133,23 @@ export default function CartPage() {
         }
       } catch {
         if (quoteReqId.current !== myId) return;
-        // Sem resposta do servidor: usa a tabela que já foi carregada.
+        // Sem resposta do servidor: usa a tabela que já foi carregada
+        // (frete do maior produto do carrinho).
         setQuoteOptions([]);
         setSelectedOptionId("");
         setQuoteSource("table");
-        setFreight(freightForRegion(freightTable, region));
+        setFreight(
+          freightForSizeRegion(
+            freightBySize,
+            largestSize(items.map((i) => i.product)),
+            region
+          )
+        );
       } finally {
         if (quoteReqId.current === myId) setQuoting(false);
       }
     },
-    [freightTable, items]
+    [freightBySize, items]
   );
 
   // Se a quantidade mudar depois do CEP, a cotação pode ficar
@@ -466,9 +476,9 @@ export default function CartPage() {
                 {cepUf} ({cepRegion}): <strong>{brl(freight)}</strong>
               </p>
               <p className="muted">
-                Frete pela tabela da loja — cadastre peso e dimensões do
-                produto e o CEP de origem no admin para cotar o frete real
-                dos Correios.
+                Frete pela tabela da loja (por tamanho do produto) —
+                cadastre peso e dimensões do produto e o CEP de origem no
+                admin para cotar o frete real dos Correios.
               </p>
             </>
           ) : (
