@@ -378,3 +378,5 @@ src/
     infinitepay.ts        # Checkout Integrado (só servidor)
 firestore.rules  .env.example  TODO_MERCADO_PAGO.md
 ```
+
+Última atualização: avaliações de produtos — 07/12/2026.
