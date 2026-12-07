@@ -142,21 +142,6 @@ export default function HomePage() {
         </aside>
       </section>
 
-      <ul className="trust" aria-label="Vantagens da loja">
-        <li className="trust-item">
-          <strong>Pagamento via Pix</strong>
-        </li>
-        <li className="trust-item">
-          <strong>Frete calculado pelo CEP</strong>
-        </li>
-        <li className="trust-item">
-          <strong>Entrega em casa</strong>
-        </li>
-        <li className="trust-item">
-          <strong>Pedido pelo WhatsApp</strong>
-        </li>
-      </ul>
-
       {!isFirebaseConfigured() && (
         <div className="warning">
           <strong>Loja ainda não configurada:</strong> configure as variáveis
