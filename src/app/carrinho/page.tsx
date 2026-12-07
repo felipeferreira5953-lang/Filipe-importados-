@@ -553,7 +553,8 @@ export default function CartPage() {
               : "O frete é calculado pelo seu CEP e somado no total."}{" "}
             O pagamento é via InfinitePay: Pix sem taxa ou cartão em até 12x,
             com confirmação automática. Se o InfinitePay não estiver
-            configurado, o pedido cai no Pix manual na próxima tela.
+            configurado, o pedido cai no Pix manual na próxima tela. Prazo
+            de entrega: confirmamos no seu WhatsApp após a compra.
           </p>
           <form className="form-grid" onSubmit={checkout}>
             <label>
