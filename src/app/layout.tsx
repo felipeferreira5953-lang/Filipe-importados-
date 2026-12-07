@@ -134,8 +134,8 @@ export default function RootLayout({
               <div className="footer-block">
                 <p>
                   <strong>Filipe Importados</strong> — frete calculado
-                  pelo CEP no checkout. Prazo de entrega: a combinar /
-                  confirmar com o lojista.
+                  pelo CEP no checkout. Prazo de entrega: confirmado no seu
+                  WhatsApp após a compra.
                 </p>
               </div>
               <div className="footer-block">
