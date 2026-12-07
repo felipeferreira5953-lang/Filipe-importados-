@@ -84,6 +84,7 @@ export default function MyOrdersPage() {
                 ) : (
                   <>
                     Frete
+                    {o.freightService ? ` — ${o.freightService}` : ""}
                     {o.freightRegion ? ` (${o.freightRegion})` : ""}:{" "}
                     {brl(o.freight)}
                   </>
