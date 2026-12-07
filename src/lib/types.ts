@@ -17,6 +17,11 @@ export type Product = {
   stock: number;
   photoUrl?: string;
   description?: string;
+  // Link do anúncio do fornecedor (ex.: Shopee). SÓ o lojista vê,
+  // no admin — o cliente não vê. Serve para o lojista ir direto ao
+  // anúncio certo quando chega um pedido, sem pesquisar e sem o
+  // risco de comprar o produto errado.
+  supplierUrl?: string;
   // Tamanho para o frete por tamanho (P/M/G). Sem o campo, vale "P".
   size?: ProductSize;
   // Frete grátis: produto de fornecedor do Paraguai em que o lojista
