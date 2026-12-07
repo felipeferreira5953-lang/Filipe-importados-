@@ -48,6 +48,14 @@ export function PushBell() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
+  // A mensagem do sino some sozinha depois de 5 segundos — antes
+  // ela ficava presa na tela depois de ativar/desativar.
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(""), 5000);
+    return () => clearTimeout(t);
+  }, [note]);
+
   useEffect(() => {
     if (
       !VAPID_PUBLIC_KEY ||
