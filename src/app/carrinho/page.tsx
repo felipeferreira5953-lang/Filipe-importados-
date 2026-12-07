@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -12,7 +12,17 @@ import {
 import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl, generateOrderCode, normalizeWhatsapp } from "@/lib/format";
-import type { Order, OrderItem } from "@/lib/types";
+import {
+  ALL_UFS,
+  DEFAULT_FREIGHT,
+  formatCep,
+  freightForRegion,
+  loadFreightTable,
+  lookupCep,
+  regionFromUF,
+  type FreightTable,
+} from "@/lib/freight";
+import type { FreightRegion, Order, OrderItem } from "@/lib/types";
 
 export default function CartPage() {
   const { items, total, setQty, remove, clear } = useCart();
@@ -23,12 +33,96 @@ export default function CartPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Frete por CEP (tabela do lojista, por região).
+  const [freightTable, setFreightTable] =
+    useState<FreightTable>(DEFAULT_FREIGHT);
+  const [cep, setCep] = useState("");
+  const [cepCity, setCepCity] = useState("");
+  const [cepUf, setCepUf] = useState("");
+  const [cepRegion, setCepRegion] = useState<FreightRegion | null>(null);
+  const [freight, setFreight] = useState<number | null>(null);
+  const [lookingUpCep, setLookingUpCep] = useState(false);
+  const [cepError, setCepError] = useState("");
+  const [manualUf, setManualUf] = useState("");
+
+  useEffect(() => {
+    const db = getDb();
+    if (!db) return;
+    loadFreightTable(db).then(setFreightTable);
+  }, []);
+
+  // Quando o CEP fica completo (8 dígitos), busca a cidade/UF no
+  // ViaCEP e calcula o frete pela tabela do lojista.
+  async function handleCepChange(value: string) {
+    const formatted = formatCep(value);
+    setCep(formatted);
+    setCepError("");
+    // Se o cliente apagar o CEP, limpa o frete calculado.
+    if (formatted.replace(/\D/g, "").length < 8) {
+      setCepCity("");
+      setCepUf("");
+      setCepRegion(null);
+      setFreight(null);
+      return;
+    }
+    setLookingUpCep(true);
+    try {
+      const found = await lookupCep(formatted);
+      setCepCity(found.city);
+      setCepUf(found.uf);
+      setCepRegion(found.region);
+      setFreight(freightForRegion(freightTable, found.region));
+      setManualUf("");
+    } catch (err) {
+      setCepCity("");
+      setCepUf("");
+      setCepRegion(null);
+      setFreight(null);
+      setCepError(
+        err instanceof Error
+          ? err.message
+          : "Não consegui consultar o CEP. Escolha o estado abaixo."
+      );
+    } finally {
+      setLookingUpCep(false);
+    }
+  }
+
+  // Fallback quando o ViaCEP falha: o cliente escolhe o estado
+  // numa lista e o frete sai da tabela do lojista pela região.
+  function handleManualUf(uf: string) {
+    setManualUf(uf);
+    if (!uf) {
+      setCepRegion(null);
+      setFreight(null);
+      return;
+    }
+    const region = regionFromUF(uf);
+    if (!region) {
+      setCepRegion(null);
+      setFreight(null);
+      return;
+    }
+    setCepUf(uf);
+    setCepCity("");
+    setCepRegion(region);
+    setFreight(freightForRegion(freightTable, region));
+    setCepError("");
+  }
+
+  const grandTotal = total + (freight ?? 0);
+
   async function checkout(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (items.length === 0) return setError("Seu carrinho está vazio.");
     if (!name.trim() || !whatsapp.trim() || !address.trim()) {
       return setError("Preencha nome, WhatsApp e endereço de entrega.");
+    }
+    if (freight === null || !cepRegion) {
+      return setError(
+        "Digite seu CEP para calcular o frete (ou escolha o estado abaixo)."
+      );
     }
     const db = getDb();
     if (!db) return setError("Firebase não configurado. Veja o README.");
@@ -57,17 +151,24 @@ export default function CartPage() {
         }
       }
 
+      // Total do pedido = produtos + frete (o frete vai no Pix e no
+      // InfinitePay, e o estoque continua baixando só na confirmação).
       const order: Omit<Order, "id"> = {
         code,
         customerName: name.trim(),
         whatsapp: normalizeWhatsapp(whatsapp),
         address: address.trim(),
         items: orderItems,
-        total,
+        total: grandTotal,
         status: "aguardando_pagamento",
         paidMarkedByCustomer: false,
         paymentProvider: "manual_pix",
         stockDecremented: false,
+        cep: cep.replace(/\D/g, ""),
+        uf: cepUf,
+        freightRegion: cepRegion,
+        freightCity: cepCity || undefined,
+        freight,
         createdAt: Date.now(),
       };
       const ref = await addDoc(collection(db, "orders"), order);
@@ -183,15 +284,29 @@ export default function CartPage() {
               ))}
             </tbody>
           </table>
-          <p className="price">Total: {brl(total)} (frete incluso)</p>
+          <p className="price">Produtos: {brl(total)}</p>
+          {freight !== null && cepRegion ? (
+            <p>
+              Frete para {cepCity ? `${cepCity} - ` : ""}
+              {cepUf} ({cepRegion}): <strong>{brl(freight)}</strong>
+            </p>
+          ) : (
+            <p className="muted">
+              Digite seu CEP abaixo para calcular o frete.
+            </p>
+          )}
+          <p className="price">
+            Total: {brl(grandTotal)}
+            {freight === null ? " + frete" : ""}
+          </p>
 
           <h2>Finalizar compra — sem criar conta</h2>
           <p className="muted">
             Não pedimos CPF. Só nome, WhatsApp e endereço para entregar direto
-            na sua casa. O pagamento é via InfinitePay: Pix sem taxa ou
-            cartão em até 12x, com confirmação automática. Se o InfinitePay
-            não estiver configurado, o pedido cai no Pix manual na próxima
-            tela.
+            na sua casa. O frete é calculado pelo seu CEP e somado no total.
+            O pagamento é via InfinitePay: Pix sem taxa ou cartão em até 12x,
+            com confirmação automática. Se o InfinitePay não estiver
+            configurado, o pedido cai no Pix manual na próxima tela.
           </p>
           <form className="form-grid" onSubmit={checkout}>
             <label>
@@ -219,14 +334,48 @@ export default function CartPage() {
                 required
               />
             </label>
+            <label>
+              CEP (para calcular o frete)
+              <input
+                inputMode="numeric"
+                value={cep}
+                onChange={(e) => void handleCepChange(e.target.value)}
+                placeholder="Ex.: 50000-000"
+                required
+              />
+            </label>
+            {lookingUpCep ? (
+              <p className="muted">Buscando seu CEP...</p>
+            ) : null}
+            {cepError ? (
+              <>
+                <p style={{ color: "var(--danger)" }}>{cepError}</p>
+                <label>
+                  Ou escolha seu estado
+                  <select
+                    value={manualUf}
+                    onChange={(e) => handleManualUf(e.target.value)}
+                  >
+                    <option value="">Escolha o estado</option>
+                    {ALL_UFS.map((uf) => (
+                      <option key={uf} value={uf}>
+                        {uf}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : null}
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
             {!isFirebaseConfigured() ? (
               <p className="muted">
                 Firebase não configurado — o pedido não pode ser salvo ainda.
               </p>
             ) : null}
-            <button type="submit" disabled={saving}>
-              {saving ? "Criando pedido..." : "Fechar pedido e pagar (Pix ou cartão)"}
+            <button type="submit" disabled={saving || lookingUpCep}>
+              {saving
+                ? "Criando pedido..."
+                : "Fechar pedido e pagar (Pix ou cartão)"}
             </button>
           </form>
           <p className="muted">
