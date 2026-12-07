@@ -222,7 +222,10 @@ export default function HomePage() {
               <div className="product-photo-placeholder">Sem foto</div>
             )}
             <div className="card-body">
-              <span className="badge">{p.category}</span>
+              <span className="badge">{p.category}</span>{" "}
+              {p.freeShipping ? (
+                <span className="badge badge-free">Frete grátis</span>
+              ) : null}
               <h2 style={{ margin: 0, fontSize: "1.05rem" }}>{p.name}</h2>
               {p.description ? <p className="muted">{p.description}</p> : null}
               <p className="price product-price">{brl(p.price)}</p>
