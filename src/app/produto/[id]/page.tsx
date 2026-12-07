@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
@@ -101,13 +102,34 @@ export default function ProductPage() {
     if (db) setReviews(await loadReviews(db, id));
   }
 
-  if (loading) return <p className="muted">Carregando produto...</p>;
+  // Carregando: esqueleto no mesmo formato da página, p/ nada pular
+  // de lugar quando o produto chegar — a transição fica suave.
+  if (loading) {
+    return (
+      <div className="page-enter">
+        <p>
+          <Link href="/">← Voltar para a loja</Link>
+        </p>
+        <div className="product-detail" aria-hidden="true">
+          <div className="skeleton skeleton-photo" />
+          <div className="product-detail-info">
+            <div className="skeleton skeleton-line skeleton-line-short" />
+            <div className="skeleton skeleton-line skeleton-line-title" />
+            <div className="skeleton skeleton-line" />
+            <div className="skeleton skeleton-line skeleton-line-short" />
+            <div className="skeleton skeleton-line skeleton-line-price" />
+            <div className="skeleton skeleton-line skeleton-line-button" />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (notFound || !product) {
     return (
       <div className="notice">
         <strong>Produto não encontrado.</strong>
         <p>
-          <a href="/">Voltar para a loja</a>
+          <Link href="/">Voltar para a loja</Link>
         </p>
       </div>
     );
@@ -118,9 +140,9 @@ export default function ProductPage() {
   return (
     <div className="page-enter">
       <p>
-        <a href="/">← Voltar para a loja</a>
+        <Link href="/">← Voltar para a loja</Link>
       </p>
-      <div className="product-detail">
+      <div className="product-detail fade-in" key={product.id}>
         {product.photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
