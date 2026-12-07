@@ -31,6 +31,9 @@ produtos na área do lojista.
 ## O que a loja tem
 
 - Vitrine com busca e categorias, carrinho, checkout sem conta
+- Página do produto com **avaliações de clientes** (estrelas,
+  comentários e selo "Compra verificada"); a vitrine mostra a média
+  de cada produto
 - Página do pedido com QR Code Pix e código Pix "copia e cola"
 - **Meus pedidos**: o cliente digita WhatsApp + código do pedido
   (ex.: `FI-1234`) e vê só os pedidos dele
@@ -44,11 +47,15 @@ produtos na área do lojista.
     precisar colar link nenhum — ver "Fotos dos produtos" abaixo
   - Aba **Pedidos**: confirmar pagamento, mudar status, falar com o
     cliente no WhatsApp
+  - Aba **Avaliações**: ver todas as avaliações e excluir as
+    ofensivas ou falsas
 - Cores branca e azul (fundo branco, detalhes azul-claro, botões e preços
   em azul forte `#0b5ed7`; modo escuro azul-marinho)
 - Link da Shopee nas informações da loja
-- Prazo de entrega: **a combinar / confirmar com o lojista** (o Felipe
-  ainda vai definir com o fornecedor — não inventamos prazo aqui)
+- Prazo de entrega: **confirmado no WhatsApp do cliente após a
+  compra** — o Felipe sabe o prazo quando paga o fornecedor e
+  repassa direto no WhatsApp do cliente (a loja não promete data
+  fixa no checkout)
 
 ## Tecnologias (tudo no plano grátis)
 
@@ -115,6 +122,28 @@ correto, a rota de envio responde 401.
 Limitação: no iPhone a notificação só chega se a loja estiver
 instalada na tela inicial (iOS 16.4+). No Android e no computador
 funciona direto no navegador.
+
+## Avaliações de produtos
+
+Cada produto tem uma página própria (`/produto/[id]`) com a média
+de estrelas, a lista de avaliações e um formulário para o cliente
+avaliar (nome, nota de 1 a 5 e comentário; o WhatsApp é opcional).
+Na vitrine, cada cartão mostra a média e a quantidade de
+avaliações, ou "Sem avaliações ainda".
+
+Se o cliente informar o WhatsApp de um pedido com pagamento
+confirmado deste produto, a avaliação ganha o selo **"Compra
+verificada ✓"** (a rota `/api/reviews/submit` confere o pedido
+antes de salvar). O mesmo WhatsApp só tem uma avaliação por
+produto — avaliar de novo atualiza a anterior. Na área do lojista,
+a aba **"Avaliações"** lista todas, com o selo, e permite excluir
+avaliações ofensivas ou falsas (rota `/api/admin/delete-review`,
+com a senha do admin).
+
+As avaliações ficam na coleção `reviews` do Firestore (regras
+publicadas em `firestore.rules`). Avaliações começam vazias —
+nunca inventar avaliação falsa: as estrelas só aparecem quando
+clientes reais avaliarem.
 
 ## Pagamento automático (InfinitePay)
 
