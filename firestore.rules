@@ -65,5 +65,18 @@ service cloud.firestore {
       allow read: if true;
       allow create, update, delete: if true;
     }
+
+    match /reviews/{reviewId} {
+      // Avaliações de produtos: qualquer visitante lê; a criação
+      // passa pela rota /api/reviews/submit (que valida nota,
+      // comentário e verifica a compra). A exclusão é feita pelo
+      // lojista na aba "Avaliações" do admin (rota
+      // /api/admin/delete-review, com a senha do admin). Mesmo nível
+      // MVP das outras coleções (sem Firebase Auth nesta versão).
+      // A avaliação guarda nome, nota, comentário e, quando
+      // informado, o WhatsApp só p/ verificar a compra.
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
   }
 }
