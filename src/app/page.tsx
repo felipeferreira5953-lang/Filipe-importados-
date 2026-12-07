@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
@@ -210,23 +211,23 @@ export default function HomePage() {
       <div className="grid">
         {filtered.map((p) => (
           <article key={p.id} className="card product-card">
-            <a href={`/produto/${p.id}`} aria-label={`Ver ${p.name}`}>
+            <Link href={`/produto/${p.id}`} aria-label={`Ver ${p.name}`}>
               {p.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className="product-photo" src={p.photoUrl} alt={p.name} />
               ) : (
                 <div className="product-photo-placeholder">Sem foto</div>
               )}
-            </a>
+            </Link>
             <div className="card-body">
               <span className="badge">{p.category}</span>{" "}
               {p.freeShipping ? (
                 <span className="badge badge-free">Frete grátis</span>
               ) : null}
               <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
-                <a className="product-name-link" href={`/produto/${p.id}`}>
+                <Link className="product-name-link" href={`/produto/${p.id}`}>
                   {p.name}
-                </a>
+                </Link>
               </h2>
               {reviewStats[p.id] && reviewStats[p.id]!.count > 0 ? (
                 <p style={{ margin: 0 }}>
