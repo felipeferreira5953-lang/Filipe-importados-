@@ -114,6 +114,23 @@ export type CartItem = {
   quantity: number;
 };
 
+/** Avaliação de um produto, feita por um cliente.
+ *  `verified` = o WhatsApp informado bate com um pedido com
+ *  pagamento confirmado que contém este produto ("Compra
+ *  verificada"). Sem WhatsApp, a avaliação aparece sem o selo.
+ *  Avaliações começam vazias — nunca inventar avaliação falsa:
+ *  as estrelas só aparecem quando clientes reais avaliarem. */
+export type Review = {
+  id: string;
+  productId: string;
+  name: string;
+  rating: number; // 1 a 5
+  comment: string;
+  whatsapp?: string; // só dígitos, opcional — só serve p/ verificar a compra
+  verified?: boolean;
+  createdAt: number;
+};
+
 /** Uma opção de frete da cotação real (Melhor Envio / Correios). */
 export type FreightQuoteOption = {
   id: string; // id do serviço no Melhor Envio (ex.: "1" = PAC)
