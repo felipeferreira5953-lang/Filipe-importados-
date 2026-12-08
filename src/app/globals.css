@@ -61,7 +61,7 @@ button {
   color: #fff;
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(11, 94, 215, 0.28);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 button:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(11, 94, 215, 0.32); filter: brightness(1.05); }
 button:active { transform: scale(0.97); box-shadow: 0 1px 4px rgba(11, 94, 215, 0.28); }
@@ -116,6 +116,16 @@ button.danger { background: var(--danger); }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 /* Mesma entrada suave, p/ o conteúdo que aparece depois de carregar. */
 .fade-in { animation: page-in 0.3s ease both; }
+/* Entrada suave dos cartões da vitrine: aparecem em cascata quando a
+   página ou a categoria muda, em vez de surgirem todos de uma vez. O
+   atraso de cada cartão vem do estilo (animation-delay); o preenchimento
+   é "backwards" p/ o efeito de passar o mouse continuar funcionando. */
+.product-card { animation: card-in 0.35s ease backwards; }
+@keyframes card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+/* Foto do produto aparece com um fade suave ao carregar, em vez de
+   surgir de repente. */
+.product-photo, .product-detail-photo { animation: img-in 0.45s ease both; }
+@keyframes img-in { from { opacity: 0; } to { opacity: 1; } }
 /* Seletor de quantidade no carrinho: botões − / + com a quantidade
    no meio. O botão + trava no estoque máximo; o − com quantidade 1
    remove o item (mesma ação do botão "Remover"). */
@@ -171,7 +181,8 @@ button.danger { background: var(--danger); }
 .hero-button:hover { background: linear-gradient(180deg, #2b7de9 0%, #0b5ed7 55%, #0a53bd 100%); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(11, 94, 215, 0.45); filter: brightness(1.08); }
 .hero-button:active { transform: scale(0.97); box-shadow: 0 1px 5px rgba(11, 94, 215, 0.4); }
 .pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
-.pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; }
+.pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+.pill:active { transform: scale(0.96); }
 .pill-active { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (max-width: 640px) {
   /* Banner pensado para o celular: tudo centralizado, compacto e sem
@@ -271,6 +282,11 @@ label { font-weight: 600; display: grid; gap: 6px; }
 .skeleton-line-title { height: 26px; width: 85%; }
 .skeleton-line-price { height: 24px; width: 35%; }
 .skeleton-line-button { height: 44px; width: 100%; border-radius: 999px; }
+/* Esqueleto da vitrine: ocupa o lugar dos cartões enquanto a categoria
+   carrega, p/ a grade não sumir e reaparecer de repente. */
+.skeleton-card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.skeleton-card-photo { width: 100%; aspect-ratio: 1 / 1; border-radius: 0; }
+.skeleton-card-body { padding: 10px 12px; display: grid; gap: 6px; }
 
 /* Cartão estilo Shopee: só foto, nome e preço na vitrine. O resto
    (descrição, estoque, avaliações, adicionar ao carrinho) fica na
