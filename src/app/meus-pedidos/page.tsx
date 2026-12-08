@@ -101,7 +101,9 @@ export default function MyOrdersPage() {
             <ul>
               {o.items.map((i, idx) => (
                 <li key={idx}>
-                  {i.quantity}x {i.name} — {brl(i.price * i.quantity)}
+                  {i.quantity}x {i.name}
+                  {i.size ? ` (tamanho ${i.size})` : ""} —{" "}
+                  {brl(i.price * i.quantity)}
                 </li>
               ))}
             </ul>
