@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { collection, getDocs, limit, orderBy, query, startAfter, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, where } from "firebase/firestore";
 import type { DocumentData, Firestore, QueryDocumentSnapshot } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
+import { loadCategories } from "@/lib/categories";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
 import type { Product } from "@/lib/types";
@@ -68,6 +69,16 @@ export default function HomePage() {
   // as pílulas de categoria/subcategoria são montadas a partir deles,
   // p/ não sumirem quando a categoria muda e a vitrine recomeça.
   const [seen, setSeen] = useState<Product[]>([]);
+  // Categorias guardadas no banco ("settings/categories"): a vitrine
+  // mostra todas desde a abertura, sem esperar o catálogo carregar.
+  const [storedCategories, setStoredCategories] = useState<string[]>([]);
+  useEffect(() => {
+    const db = getDb();
+    if (!db) return;
+    loadCategories(db)
+      .then(setStoredCategories)
+      .catch(() => {});
+  }, []);
   const addSeen = useCallback((items: Product[]) => {
     setSeen((prev) => {
       const ids = new Set(prev.map((p) => p.id));
@@ -236,10 +247,13 @@ export default function HomePage() {
     loadMore,
   ]);
 
-  const categories = useMemo(
-    () => ["todas", ...Array.from(new Set(seen.map((p) => p.category)))],
-    [seen]
-  );
+  const categories = useMemo(() => {
+    const all = ["todas", ...storedCategories];
+    for (const c of new Set(seen.map((p) => p.category))) {
+      if (!all.includes(c)) all.push(c);
+    }
+    return all;
+  }, [seen, storedCategories]);
 
   // Subcategorias da categoria escolhida (sem "Unissex": o unissex
   // aparece tanto no filtro Feminino quanto no Masculino).
