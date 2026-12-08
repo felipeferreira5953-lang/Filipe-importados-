@@ -30,7 +30,8 @@ import type {
 //
 // O token do Melhor Envio NUNCA vai para o cliente: ele só existe no
 // servidor (variável de ambiente) e só é usado nesta rota.
-// Produtos com frete grátis (Paraguai) não entram no pacote cotado.
+// Produtos com frete grátis (Paraguai) e com frete a combinar não
+// entram no pacote cotado.
 
 // Mínimos dos Correios para o pacote: o Melhor Envio rejeita pacotes
 // abaixo disso, por isso os valores são ajustados para cima aqui.
@@ -131,7 +132,8 @@ export async function POST(req: Request) {
   }
 
   // Carrega os produtos e separa só os que pagam frete (os de frete
-  // grátis do Paraguai não entram no pacote cotado).
+  // grátis do Paraguai e os de frete a combinar não entram no pacote
+  // cotado).
   const snap = await getDocs(collection(db, "products"));
   const products = snap.docs.map(
     (d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }) as Product
@@ -141,11 +143,13 @@ export async function POST(req: Request) {
     .map((i) => ({ product: byId.get(i.productId), quantity: i.quantity }))
     .filter(
       (entry): entry is { product: Product; quantity: number } =>
-        Boolean(entry.product) && !entry.product!.freeShipping
+        Boolean(entry.product) &&
+        !entry.product!.freeShipping &&
+        !entry.product!.freightToConfirm
     );
 
-  // Só frete grátis no carrinho: frete zero (o cliente nem deveria
-  // chamar esta rota nesse caso, mas não custa garantir).
+  // Só frete grátis ou a combinar no carrinho: frete zero (o cliente
+  // nem deveria chamar esta rota nesse caso, mas não custa garantir).
   if (shippable.length === 0) {
     return NextResponse.json({ source: "table", freight: 0, region });
   }
