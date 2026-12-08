@@ -19,6 +19,9 @@ export type Product = {
   // da categoria. Na vitrine, "Unissex" aparece tanto no filtro
   // Feminino quanto no Masculino.
   subcategory?: string;
+  // Origem do produto (ex.: "Paraguai"). Quando preenchida, a
+  // página do produto mostra o selo de importado com a bandeira.
+  origin?: string;
   stock: number;
   photoUrl?: string;
   description?: string;
