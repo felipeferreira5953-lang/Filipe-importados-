@@ -39,7 +39,8 @@ produtos na área do lojista.
   (ex.: `FI-1234`) e vê só os pedidos dele
 - **Área do lojista** (link no rodapé, senha via variável de ambiente):
   - Aba **Produtos**: cadastrar ao vivo (foto por URL, nome, preço,
-    categoria, estoque, frete grátis e — só para produtos de
+    categoria, estoque, frete grátis ou frete a combinar, tamanhos /
+    opções — ex.: sapato 34, 35, 36 — e — só para produtos de
     marketplace — peso e dimensões para o frete real dos Correios),
     editar e excluir. Também dá para **enviar a
     foto do celular**: o botão "Enviar foto do celular" comprime a foto
