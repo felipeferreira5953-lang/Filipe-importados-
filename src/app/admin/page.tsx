@@ -96,6 +96,7 @@ export default function AdminPage() {
     // Link do anúncio do fornecedor (Shopee) — só o lojista vê.
     supplierUrl: "",
     freeShipping: false,
+    freightToConfirm: false,
     // Tamanho para o frete por tamanho (P/M/G).
     size: "P" as ProductSize,
     // Peso e dimensões (só para produtos de marketplace, que pagam
@@ -303,6 +304,10 @@ export default function AdminPage() {
       // Frete grátis (Paraguai): o cliente não paga frete por este
       // produto; se o carrinho todo for assim, o pedido sai sem frete.
       freeShipping: form.freeShipping,
+      // Frete a combinar: o frete é combinado com o fornecedor na
+      // compra e confirmado no WhatsApp depois; o cliente não paga
+      // frete no checkout por este produto.
+      freightToConfirm: form.freightToConfirm,
       // Peso/dimensões para a cotação real dos Correios (Melhor
       // Envio). null = não informado — o frete cai na tabela.
       weightKg,
@@ -328,6 +333,7 @@ export default function AdminPage() {
       description: "",
       supplierUrl: "",
       freeShipping: false,
+      freightToConfirm: false,
       size: "P",
       weightKg: "",
       lengthCm: "",
@@ -348,6 +354,7 @@ export default function AdminPage() {
       description: p.description || "",
       supplierUrl: p.supplierUrl || "",
       freeShipping: p.freeShipping ?? false,
+      freightToConfirm: p.freightToConfirm ?? false,
       size: p.size ?? "P",
       weightKg: p.weightKg != null ? String(p.weightKg) : "",
       lengthCm: p.lengthCm != null ? String(p.lengthCm) : "",
@@ -708,11 +715,44 @@ export default function AdminPage() {
                 type="checkbox"
                 checked={form.freeShipping}
                 onChange={(e) =>
-                  setForm({ ...form, freeShipping: e.target.checked })
+                  setForm({
+                    ...form,
+                    freeShipping: e.target.checked,
+                    // Frete grátis e frete a combinar não combinam:
+                    // marcar um desmarca o outro.
+                    freightToConfirm: e.target.checked
+                      ? false
+                      : form.freightToConfirm,
+                  })
                 }
                 style={{ width: "auto" }}
               />
               Frete grátis (fornecedor do Paraguai — sem custo de frete)
+            </label>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontWeight: 600,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={form.freightToConfirm}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    freightToConfirm: e.target.checked,
+                    freeShipping: e.target.checked
+                      ? false
+                      : form.freeShipping,
+                  })
+                }
+                style={{ width: "auto" }}
+              />
+              Frete a combinar (o frete é combinado com o fornecedor na
+              compra e confirmado no WhatsApp depois)
             </label>
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
             {saved ? <p style={{ color: "var(--success)" }}>{saved}</p> : null}
@@ -772,6 +812,12 @@ export default function AdminPage() {
                       <>
                         <br />
                         <span className="badge badge-free">Frete grátis</span>
+                      </>
+                    ) : null}
+                    {p.freightToConfirm ? (
+                      <>
+                        <br />
+                        <span className="badge">Frete a combinar</span>
                       </>
                     ) : null}
                     {p.supplierUrl ? (
@@ -898,7 +944,11 @@ export default function AdminPage() {
                     <>
                       <br />
                       {o.freight === 0 ? (
-                        <>Frete grátis</>
+                        o.freightToConfirm ? (
+                          <>Frete a combinar (confirmar no WhatsApp)</>
+                        ) : (
+                          <>Frete grátis</>
+                        )
                       ) : (
                         <>
                           Frete
@@ -909,6 +959,9 @@ export default function AdminPage() {
                           {o.freightRegion ? ` (${o.freightRegion})` : ""}
                           {o.freightCity ? ` — ${o.freightCity}` : ""}
                           {o.uf ? `/${o.uf}` : ""}
+                          {o.freightToConfirm
+                            ? " + frete a combinar (confirmar no WhatsApp)"
+                            : ""}
                         </>
                       )}
                       {o.cep ? ` — CEP ${o.cep}` : ""}
