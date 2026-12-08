@@ -109,6 +109,7 @@ export default function AdminPage() {
     name: "",
     price: "",
     category: "",
+    subcategory: "",
     stock: "",
     photoUrl: "",
     description: "",
@@ -313,6 +314,7 @@ export default function AdminPage() {
       name: form.name.trim(),
       price,
       category: form.category.trim(),
+      subcategory: form.subcategory.trim(),
       stock,
       photoUrl: form.photoUrl.trim(),
       description: form.description.trim(),
@@ -355,6 +357,7 @@ export default function AdminPage() {
       name: "",
       price: "",
       category: "",
+      subcategory: "",
       stock: "",
       photoUrl: "",
       description: "",
@@ -377,6 +380,7 @@ export default function AdminPage() {
       name: p.name,
       price: String(p.price),
       category: p.category,
+      subcategory: p.subcategory || "",
       stock: String(p.stock),
       photoUrl: p.photoUrl || "",
       description: p.description || "",
@@ -605,6 +609,20 @@ export default function AdminPage() {
               />
             </label>
             <label>
+              Subcategoria (opcional)
+              <select
+                value={form.subcategory}
+                onChange={(e) =>
+                  setForm({ ...form, subcategory: e.target.value })
+                }
+              >
+                <option value="">Sem subcategoria</option>
+                <option value="Feminino">Feminino</option>
+                <option value="Masculino">Masculino</option>
+                <option value="Unissex">Unissex</option>
+              </select>
+            </label>
+            <label>
               Estoque
               <input
                 type="number"
@@ -824,7 +842,8 @@ export default function AdminPage() {
                     {p.name}
                     <br />
                     <span className="muted">
-                      {p.category} ·{" "}
+                      {p.category}
+                      {p.subcategory ? ` · ${p.subcategory}` : ""} ·{" "}
                       {PRODUCT_SIZE_LABELS[p.size ?? "P"]}
                     </span>
                     {p.weightKg != null ||
