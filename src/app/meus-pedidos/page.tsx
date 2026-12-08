@@ -80,13 +80,20 @@ export default function MyOrdersPage() {
               <p className="muted">
                 Produtos: {brl(o.total - o.freight)} +{" "}
                 {o.freight === 0 ? (
-                  <>Frete grátis</>
+                  o.freightToConfirm ? (
+                    <>Frete a combinar — confirmado no WhatsApp após a compra</>
+                  ) : (
+                    <>Frete grátis</>
+                  )
                 ) : (
                   <>
                     Frete
                     {o.freightService ? ` — ${o.freightService}` : ""}
                     {o.freightRegion ? ` (${o.freightRegion})` : ""}:{" "}
                     {brl(o.freight)}
+                    {o.freightToConfirm
+                      ? " + frete a combinar (confirmado no WhatsApp)"
+                      : ""}
                   </>
                 )}
               </p>
