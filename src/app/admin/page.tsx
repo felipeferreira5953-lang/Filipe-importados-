@@ -75,6 +75,25 @@ function isWhatsAppUrl(url: string): boolean {
   }
 }
 
+// Selo colorido do status do pedido (só apresentação — o texto do
+// selo continua sendo o mesmo de ORDER_STATUS_LABELS).
+function statusBadgeClass(status: OrderStatus): string {
+  switch (status) {
+    case "aguardando_pagamento":
+      return "admin-status-waiting";
+    case "pagamento_confirmado":
+      return "admin-status-paid";
+    case "em_preparacao":
+      return "admin-status-preparing";
+    case "enviado":
+      return "admin-status-shipped";
+    case "entregue":
+      return "admin-status-delivered";
+    case "cancelado":
+      return "admin-status-cancelled";
+  }
+}
+
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -633,60 +652,100 @@ export default function AdminPage() {
   if (!authed) {
     return (
       <div className="page-enter">
-        <h1>Área do lojista</h1>
-        <p className="muted">
-          Área escondida e separada da loja, só para o lojista cadastrar
-          produtos e ver pedidos.
-        </p>
-        <form className="form-grid" onSubmit={login}>
-          <label>
-            Senha do lojista
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </label>
-          {loginError ? (
-            <p style={{ color: "var(--danger)" }}>{loginError}</p>
-          ) : null}
-          <button type="submit">Entrar</button>
-        </form>
+        <div className="admin-login">
+          <h1>Área do lojista</h1>
+          <p className="muted">
+            Área escondida e separada da loja, só para o lojista cadastrar
+            produtos e ver pedidos.
+          </p>
+          <form className="form-grid" onSubmit={login}>
+            <label>
+              Senha do lojista
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </label>
+            {loginError ? (
+              <p style={{ color: "var(--danger)" }}>{loginError}</p>
+            ) : null}
+            <button type="submit">Entrar</button>
+          </form>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="page-enter">
-      <h1>Área do lojista</h1>
-      <div className="tabs">
+      <header className="admin-header">
+        <h1>Área do lojista</h1>
+        <p className="muted">
+          Tudo da sua loja em um só lugar: produtos, pedidos, frete e
+          avaliações.
+        </p>
+      </header>
+      <div className="admin-stats">
+        <div className="admin-stat">
+          <span className="admin-stat-num">{products.length}</span>
+          <span className="admin-stat-label">Produtos cadastrados</span>
+        </div>
+        <div className="admin-stat">
+          <span className="admin-stat-num">
+            {orders.filter((o) => o.status === "aguardando_pagamento").length}
+          </span>
+          <span className="admin-stat-label">Aguardando pagamento</span>
+        </div>
+        <div className="admin-stat">
+          <span className="admin-stat-num">
+            {
+              orders.filter(
+                (o) =>
+                  o.status === "pagamento_confirmado" ||
+                  o.status === "em_preparacao"
+              ).length
+            }
+          </span>
+          <span className="admin-stat-label">Para enviar</span>
+        </div>
+        <div className="admin-stat">
+          <span className="admin-stat-num">{reviews.length}</span>
+          <span className="admin-stat-label">Avaliações</span>
+        </div>
+      </div>
+      <nav className="admin-tabs">
+        <div className="tabs admin-tabs-list">
+          <button
+            className={tab === "products" ? "admin-tab-active" : "secondary"}
+            onClick={() => setTab("products")}
+          >
+            Produtos
+          </button>
+          <button
+            className={tab === "orders" ? "admin-tab-active" : "secondary"}
+            onClick={() => setTab("orders")}
+          >
+            Pedidos{" "}
+            <span className="admin-count">{orders.length}</span>
+          </button>
+          <button
+            className={tab === "freight" ? "admin-tab-active" : "secondary"}
+            onClick={() => setTab("freight")}
+          >
+            Frete
+          </button>
+          <button
+            className={tab === "reviews" ? "admin-tab-active" : "secondary"}
+            onClick={() => setTab("reviews")}
+          >
+            Avaliações{" "}
+            <span className="admin-count">{reviews.length}</span>
+          </button>
+        </div>
         <button
-          className={tab === "products" ? undefined : "secondary"}
-          onClick={() => setTab("products")}
-        >
-          Produtos
-        </button>
-        <button
-          className={tab === "orders" ? undefined : "secondary"}
-          onClick={() => setTab("orders")}
-        >
-          Pedidos ({orders.length})
-        </button>
-        <button
-          className={tab === "freight" ? undefined : "secondary"}
-          onClick={() => setTab("freight")}
-        >
-          Frete
-        </button>
-        <button
-          className={tab === "reviews" ? undefined : "secondary"}
-          onClick={() => setTab("reviews")}
-        >
-          Avaliações ({reviews.length})
-        </button>
-        <button
-          className="secondary"
+          className="secondary admin-logout"
           onClick={async () => {
             await fetch("/api/admin/logout", { method: "POST" });
             setAuthed(false);
@@ -694,12 +753,18 @@ export default function AdminPage() {
         >
           Sair
         </button>
-      </div>
+      </nav>
 
       {tab === "products" && (
         <>
-          <h2>{form.id ? "Editar produto" : "Cadastrar produto"}</h2>
+        <section className="admin-card">
+          <h2 className="admin-section-title">
+            {form.id ? "Editar produto" : "Cadastrar produto"}
+          </h2>
           <form className="form-grid" onSubmit={saveProduct}>
+            <div className="admin-form-group">
+              <h3 className="admin-group-title">Informações do produto</h3>
+              <div className="admin-form-grid">
             <label>
               Nome
               <input
@@ -772,27 +837,11 @@ export default function AdminPage() {
                 placeholder="Ex.: 34, 35, 36, 37, 38, 39, 40"
               />
             </label>
-            <label>
-              Tamanho — para o frete por tamanho
-              <select
-                value={form.size}
-                onChange={(e) =>
-                  setForm({ ...form, size: e.target.value as ProductSize })
-                }
-              >
-                {(["P", "M", "G"] as const).map((s) => (
-                  <option key={s} value={s}>
-                    {PRODUCT_SIZE_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="muted" style={{ margin: 0 }}>
-              O tamanho é detectado sozinho pelo peso e pelas medidas
-              abaixo: pequeno até 0,5 kg e 25 cm; médio até 2 kg e 45 cm;
-              grande acima disso. Pode mudar no campo acima se quiser. O
-              frete do pedido é o do maior produto do carrinho.
-            </p>
+            </div>
+            </div>
+            <div className="admin-form-group">
+              <h3 className="admin-group-title">Foto e descrição</h3>
+              <div className="admin-form-grid">
             <label>
               Foto do produto (URL da imagem)
               <input
@@ -832,6 +881,11 @@ export default function AdminPage() {
                 }
               />
             </label>
+              </div>
+            </div>
+            <div className="admin-form-group">
+              <h3 className="admin-group-title">Fornecedor</h3>
+              <div className="admin-form-grid">
             <label>
               Link do fornecedor (Shopee ou WhatsApp) — só você vê
               <input
@@ -852,14 +906,40 @@ export default function AdminPage() {
                 placeholder="Ex.: 5581999999999 (só números, com DDI 55)"
               />
             </label>
-            <p className="muted" style={{ margin: 0 }}>
+            <p className="muted admin-form-full" style={{ margin: 0 }}>
               Cole aqui o link do anúncio na Shopee ou o link do WhatsApp
               do fornecedor. Quando chegar um pedido, o botão abre direto
               o anúncio ou a conversa, sem você precisar pesquisar. Se
               preencher o WhatsApp do fornecedor acima, o pedido ganha um
               botão que já abre a conversa com a mensagem pronta.
             </p>
-            <p className="muted" style={{ margin: 0 }}>
+              </div>
+            </div>
+            <div className="admin-form-group">
+              <h3 className="admin-group-title">Frete e medidas</h3>
+              <div className="admin-form-grid">
+            <label>
+              Tamanho — para o frete por tamanho
+              <select
+                value={form.size}
+                onChange={(e) =>
+                  setForm({ ...form, size: e.target.value as ProductSize })
+                }
+              >
+                {(["P", "M", "G"] as const).map((s) => (
+                  <option key={s} value={s}>
+                    {PRODUCT_SIZE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="muted admin-form-full" style={{ margin: 0 }}>
+              O tamanho é detectado sozinho pelo peso e pelas medidas
+              abaixo: pequeno até 0,5 kg e 25 cm; médio até 2 kg e 45 cm;
+              grande acima disso. Pode mudar no campo acima se quiser. O
+              frete do pedido é o do maior produto do carrinho.
+            </p>
+            <p className="muted admin-form-full" style={{ margin: 0 }}>
               Peso e tamanho — opcional, só para produtos de marketplace
               (que pagam frete). O tamanho é detectado sozinho por aqui e
               o peso e as medidas também servem para cotar o frete real
@@ -903,6 +983,7 @@ export default function AdminPage() {
               />
             </label>
             <label
+              className="admin-form-full"
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -929,6 +1010,7 @@ export default function AdminPage() {
               Frete grátis (fornecedor do Paraguai — sem custo de frete)
             </label>
             <label
+              className="admin-form-full"
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -953,6 +1035,8 @@ export default function AdminPage() {
               Frete a combinar (o frete é combinado com o fornecedor na
               compra e confirmado no WhatsApp depois)
             </label>
+              </div>
+            </div>
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
             {saved ? <p style={{ color: "var(--success)" }}>{saved}</p> : null}
             <button type="submit" disabled={uploadingPhoto}>
@@ -964,24 +1048,40 @@ export default function AdminPage() {
             </button>
           </form>
 
-          <h2>Produtos cadastrados ({products.length})</h2>
+        </section>
+        <section className="admin-card">
+          <h2 className="admin-section-title">
+            Produtos cadastrados ({products.length})
+          </h2>
           {products.length === 0 ? (
             <p className="muted">
               Nenhum produto ainda — o catálogo começa vazio (0 produtos).
             </p>
           ) : null}
+          <div className="admin-table-wrap">
           <table className="table">
             <thead>
               <tr>
+                <th>Foto</th>
                 <th>Produto</th>
-                <th>Preço</th>
-                <th>Estoque</th>
+                <th className="admin-num">Preço</th>
+                <th className="admin-num">Estoque</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {products.map((p) => (
                 <tr key={p.id}>
+                  <td>
+                    {p.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={p.photoUrl}
+                        alt=""
+                        className="admin-thumb"
+                      />
+                    ) : null}
+                  </td>
                   <td>
                     {p.name}
                     <br />
@@ -1041,9 +1141,19 @@ export default function AdminPage() {
                       </>
                     ) : null}
                   </td>
-                  <td>{brl(p.price)}</td>
-                  <td>{p.stock}</td>
-                  <td>
+                  <td className="admin-num">{brl(p.price)}</td>
+                  <td className="admin-num">
+                    {p.stock}
+                    {p.stock === 0 ? (
+                      <>
+                        <br />
+                        <span className="badge admin-status-cancelled">
+                          Esgotado
+                        </span>
+                      </>
+                    ) : null}
+                  </td>
+                  <td className="admin-actions">
                     <button
                       className="secondary"
                       onClick={() => editProduct(p)}
@@ -1061,12 +1171,14 @@ export default function AdminPage() {
               ))}
             </tbody>
           </table>
+          </div>
+        </section>
         </>
       )}
 
       {tab === "freight" && (
-        <>
-          <h2>Frete por tamanho e região</h2>
+        <section className="admin-card">
+          <h2 className="admin-section-title">Frete por tamanho e região</h2>
           <p className="muted">
             Quando o cliente digita o CEP no checkout, a loja descobre a
             região dele e soma o frete desta tabela ao pedido — o valor do
@@ -1083,6 +1195,8 @@ export default function AdminPage() {
             configurado na Vercel (ver o README) — sem ele, nada muda.
           </p>
           <form className="form-grid" onSubmit={saveFreight}>
+            <div className="admin-form-group">
+              <h3 className="admin-group-title">CEP de origem</h3>
             <label>
               CEP de origem (de onde o pacote sai)
               <input
@@ -1092,11 +1206,13 @@ export default function AdminPage() {
                 placeholder="Ex.: 50000-000"
               />
             </label>
+            </div>
             {(["P", "M", "G"] as const).map((size) => (
-              <div key={size}>
-                <h3 style={{ margin: "12px 0 4px" }}>
+              <div key={size} className="admin-form-group">
+                <h3 className="admin-group-title">
                   {PRODUCT_SIZE_LABELS[size]}
                 </h3>
+                <div className="admin-form-grid">
                 {FREIGHT_REGIONS.map((region) => (
                   <label key={region}>
                     {region} (R$)
@@ -1116,6 +1232,7 @@ export default function AdminPage() {
                     />
                   </label>
                 ))}
+                </div>
               </div>
             ))}
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
@@ -1126,24 +1243,33 @@ export default function AdminPage() {
               {savingFreight ? "Salvando..." : "Salvar tabela de frete"}
             </button>
           </form>
-        </>
+        </section>
       )}
 
       {tab === "orders" && (
         <>
-          <h2>Pedidos</h2>
+          <h2 className="admin-section-title">Pedidos</h2>
           {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
           {saved ? <p style={{ color: "var(--success)" }}>{saved}</p> : null}
           {orders.length === 0 ? (
             <p className="muted">Nenhum pedido ainda.</p>
           ) : null}
           {orders.map((o) => (
-            <article key={o.id} className="card" style={{ marginBottom: 16 }}>
+            <article key={o.id} className="card admin-order-card">
               <div className="card-body">
-                <h3>
-                  {o.code} — {ORDER_STATUS_LABELS[o.status]} —{" "}
-                  <span className="price">{brl(o.total)}</span>
-                </h3>
+                <div className="admin-order-head">
+                  <h3>{o.code}</h3>
+                  <span className={`badge ${statusBadgeClass(o.status)}`}>
+                    {ORDER_STATUS_LABELS[o.status]}
+                  </span>
+                  <span className="price admin-order-total">
+                    {brl(o.total)}
+                  </span>
+                </div>
+                <div className="admin-order-section">
+                  <h4 className="admin-order-section-title">
+                    Cliente e entrega
+                  </h4>
                 <p>
                   {o.customerName} — WhatsApp: {o.whatsapp}
                   <br />
@@ -1176,6 +1302,11 @@ export default function AdminPage() {
                     </>
                   ) : null}
                 </p>
+                </div>
+                <div className="admin-order-section">
+                  <h4 className="admin-order-section-title">
+                    Itens do pedido
+                  </h4>
                 <ul>
                   {o.items.map((i, idx) => {
                     const supplierUrl =
@@ -1209,8 +1340,12 @@ export default function AdminPage() {
                     ? ` — comprovante: ${o.receiptFileName}`
                     : ""}
                 </p>
-                {/* Rastreio + envio ao fornecedor (dropshipping). */}
-                <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+                </div>
+                <div className="admin-order-section">
+                  <h4 className="admin-order-section-title">
+                    Rastreio e envio ao fornecedor
+                  </h4>
+                <div style={{ display: "grid", gap: 8 }}>
                   <label>
                     Código de rastreio
                     <input
@@ -1268,6 +1403,9 @@ export default function AdminPage() {
                     )}
                   </div>
                 </div>
+                </div>
+                <div className="admin-order-section">
+                  <h4 className="admin-order-section-title">Ações</h4>
                 <div className="tabs">
                   <button
                     onClick={() => confirmPayment(o)}
@@ -1315,6 +1453,7 @@ export default function AdminPage() {
                       : "Excluir pedido"}
                   </button>
                 </div>
+                </div>
               </div>
             </article>
           ))}
@@ -1322,8 +1461,8 @@ export default function AdminPage() {
       )}
 
       {tab === "reviews" && (
-        <>
-          <h2>Avaliações dos clientes</h2>
+        <section className="admin-card">
+          <h2 className="admin-section-title">Avaliações dos clientes</h2>
           <p className="muted">
             Avaliações com o selo “Compra verificada” são de clientes cujo
             WhatsApp bate com um pedido pago deste produto. Você pode
@@ -1339,8 +1478,7 @@ export default function AdminPage() {
             return (
               <article
                 key={r.id}
-                className="card"
-                style={{ marginBottom: 16 }}
+                className="card admin-review"
               >
                 <div className="card-body">
                   <p className="review-head">
@@ -1372,7 +1510,7 @@ export default function AdminPage() {
               </article>
             );
           })}
-        </>
+        </section>
       )}
     </div>
   );
