@@ -410,9 +410,26 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="grid">
-        {filtered.map((p) => (
-          <article key={p.id} className="card product-card">
+      {loading && products.length === 0 ? (
+        <div className="grid" aria-hidden="true">
+          {Array.from({ length: PAGE_SIZE }).map((_, i) => (
+            <div key={i} className="card skeleton-card">
+              <div className="skeleton skeleton-card-photo" />
+              <div className="skeleton-card-body">
+                <div className="skeleton skeleton-line" />
+                <div className="skeleton skeleton-line skeleton-line-short" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid">
+          {filtered.map((p, i) => (
+            <article
+              key={p.id}
+              className="card product-card"
+              style={{ animationDelay: `${Math.min(i, 9) * 40}ms` }}
+            >
             <Link
               href={`/produto/${p.id}`}
               aria-label={`Ver ${p.name}`}
@@ -438,7 +455,8 @@ export default function HomePage() {
             </div>
           </article>
         ))}
-      </div>
+        </div>
+      )}
 
       {!loading && hasMore && (
         <div style={{ textAlign: "center", marginTop: 20 }}>
