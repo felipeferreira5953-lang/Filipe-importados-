@@ -131,11 +131,11 @@ export default function OrderPage({ params }: { params: { code: string } }) {
   if (loading) return <p>Carregando pedido...</p>;
   if (!order) {
     return (
-      <>
+      <div className="page-enter">
         <h1>Pedido não encontrado</h1>
         <p>Confira o código do pedido em “Meus pedidos”.</p>
         <Link href="/meus-pedidos">Ir para Meus pedidos</Link>
-      </>
+      </div>
     );
   }
 
@@ -144,7 +144,7 @@ export default function OrderPage({ params }: { params: { code: string } }) {
   )}. ${paid ? "Já paguei via Pix." : "Vou pagar via Pix."}`;
 
   return (
-    <>
+    <div className="page-enter">
       <h1>Pedido {order.code}</h1>
       <p>
         Status: <strong>{ORDER_STATUS_LABELS[order.status]}</strong>
@@ -301,6 +301,6 @@ export default function OrderPage({ params }: { params: { code: string } }) {
         WhatsApp em <Link href="/meus-pedidos">Meus pedidos</Link> para
         acompanhar o pedido.
       </p>
-    </>
+    </div>
   );
 }
