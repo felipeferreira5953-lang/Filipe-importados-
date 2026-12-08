@@ -37,6 +37,25 @@ import { Stars } from "@/lib/Stars";
 
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
 
+// O link do fornecedor pode ser da Shopee ou do WhatsApp. Quando é
+// WhatsApp (wa.me, api.whatsapp.com...), o botão abre a conversa
+// direto com o fornecedor; senão, abre o anúncio da Shopee.
+function isWhatsAppUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host === "wa.me" ||
+      host.endsWith(".wa.me") ||
+      host === "api.whatsapp.com" ||
+      host.endsWith(".api.whatsapp.com") ||
+      host === "web.whatsapp.com" ||
+      host.endsWith(".web.whatsapp.com")
+    );
+  } catch {
+    return url.trim().toLowerCase().startsWith("whatsapp://");
+  }
+}
+
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -297,7 +316,7 @@ export default function AdminPage() {
       stock,
       photoUrl: form.photoUrl.trim(),
       description: form.description.trim(),
-      // Link do anúncio do fornecedor (Shopee) — só o lojista vê,
+      // Link do fornecedor (Shopee ou WhatsApp) — só o lojista vê,
       // no admin, para comprar o produto certo quando chega o pedido.
       supplierUrl: form.supplierUrl.trim(),
       // Tamanho para o frete por tamanho: o frete do pedido é o do
@@ -664,19 +683,19 @@ export default function AdminPage() {
               />
             </label>
             <label>
-              Link do fornecedor (Shopee) — só você vê
+              Link do fornecedor (Shopee ou WhatsApp) — só você vê
               <input
                 value={form.supplierUrl}
                 onChange={(e) =>
                   setForm({ ...form, supplierUrl: e.target.value })
                 }
-                placeholder="https://shopee.com.br/..."
+                placeholder="https://shopee.com.br/... ou https://wa.me/55..."
               />
             </label>
             <p className="muted" style={{ margin: 0 }}>
-              Cole aqui o link do anúncio na Shopee. Quando chegar um
-              pedido, o botão “Comprar na Shopee” abre direto o anúncio
-              certo, sem você precisar pesquisar.
+              Cole aqui o link do anúncio na Shopee ou o link do WhatsApp
+              do fornecedor. Quando chegar um pedido, o botão abre direto
+              o anúncio ou a conversa, sem você precisar pesquisar.
             </p>
             <p className="muted" style={{ margin: 0 }}>
               Peso e tamanho — opcional, só para produtos de marketplace
@@ -854,7 +873,9 @@ export default function AdminPage() {
                           target="_blank"
                           rel="noreferrer"
                         >
-                          🛒 Comprar na Shopee
+                          {isWhatsAppUrl(p.supplierUrl)
+                            ? "💬 Falar no WhatsApp"
+                            : "🛒 Comprar na Shopee"}
                         </a>
                       </>
                     ) : null}
@@ -1012,7 +1033,9 @@ export default function AdminPage() {
                               target="_blank"
                               rel="noreferrer"
                             >
-                              🛒 Comprar na Shopee
+                              {isWhatsAppUrl(supplierUrl)
+                                ? "💬 Falar no WhatsApp"
+                                : "🛒 Comprar na Shopee"}
                             </a>
                           </>
                         ) : null}
