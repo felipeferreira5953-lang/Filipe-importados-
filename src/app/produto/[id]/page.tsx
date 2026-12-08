@@ -157,6 +157,9 @@ export default function ProductPage() {
           <span className="badge">{product.category}</span>{" "}
           {product.freeShipping ? (
             <span className="badge badge-free">Frete grátis</span>
+          ) : null}{" "}
+          {product.freightToConfirm ? (
+            <span className="badge">Frete a combinar</span>
           ) : null}
           <h1 style={{ margin: "8px 0", fontSize: "1.4rem" }}>
             {product.name}
