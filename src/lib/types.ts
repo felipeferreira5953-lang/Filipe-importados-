@@ -28,6 +28,11 @@ export type Product = {
   // não paga frete. Se TODOS os itens do carrinho forem assim, o
   // pedido não cobra frete; produto sem o campo cobra normalmente.
   freeShipping?: boolean;
+  // Frete a combinar: o frete é combinado com o fornecedor na hora
+  // da compra e confirmado no WhatsApp depois da compra — o cliente
+  // não paga frete no checkout por este produto. Não combina com
+  // frete grátis (um produto é um ou outro, nunca os dois).
+  freightToConfirm?: boolean;
   // Peso e dimensões (só para produtos de marketplace, que TÊM frete):
   // servem para cotar o frete real dos Correios via Melhor Envio.
   // Produtos do Paraguai (frete grátis) não precisam preencher.
@@ -96,6 +101,11 @@ export type Order = {
   freightRegion?: FreightRegion;
   freightCity?: string;
   freight?: number; // em reais
+  // Frete a combinar: algum item do pedido tem frete a combinar — o
+  // frete (R$ 0 no checkout) é confirmado no WhatsApp depois da
+  // compra. Quando o pedido também tem frete cobrado, só parte do
+  // frete fica para confirmar.
+  freightToConfirm?: boolean;
   // Serviço escolhido na cotação real (ex.: "Correios PAC").
   // Só existe quando o frete veio do Melhor Envio.
   freightService?: string;
