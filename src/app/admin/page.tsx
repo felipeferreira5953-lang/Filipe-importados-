@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
+import { registerCategory } from "@/lib/categories";
 import { uploadPhoto } from "@/lib/uploadPhoto";
 import { brl, whatsappLink } from "@/lib/format";
 import {
@@ -371,6 +372,14 @@ export default function AdminPage() {
     } else {
       await addDoc(collection(db, "products"), data);
       setSaved("Produto cadastrado.");
+    }
+    // Mantém a lista de categorias da vitrine atualizada, p/ todas
+    // as pílulas aparecerem desde a abertura da loja. Se falhar, o
+    // produto já foi salvo — só a lista fica desatualizada.
+    try {
+      await registerCategory(db, data.category);
+    } catch {
+      // Ignora: não pode desfazer o produto salvo por causa disso.
     }
     setForm({
       id: "",
