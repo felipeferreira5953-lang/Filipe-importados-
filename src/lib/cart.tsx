@@ -15,9 +15,12 @@ type CartContextValue = {
   items: CartItem[];
   count: number;
   total: number;
-  add: (product: Product) => void;
-  remove: (productId: string) => void;
-  setQty: (productId: string, quantity: number) => void;
+  // `size` é o tamanho escolhido (quando o produto tem opções). O
+  // mesmo produto com tamanhos diferentes são linhas separadas no
+  // carrinho; sem tamanho, o comportamento é o de sempre.
+  add: (product: Product, size?: string) => void;
+  remove: (productId: string, size?: string) => void;
+  setQty: (productId: string, quantity: number, size?: string) => void;
   clear: () => void;
 };
 
@@ -54,34 +57,53 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       count,
       total,
-      add: (product) =>
+      add: (product, size) =>
         setItems((prev) => {
-          const found = prev.find((i) => i.product.id === product.id);
+          // O estoque é um só por produto: soma todas as linhas dele
+          // (todos os tamanhos) antes de deixar adicionar mais um.
+          const totalQty = prev
+            .filter((i) => i.product.id === product.id)
+            .reduce((s, i) => s + i.quantity, 0);
+          if (totalQty + 1 > product.stock) return prev;
+          const found = prev.find(
+            (i) => i.product.id === product.id && i.size === size
+          );
           if (found) {
-            if (found.quantity + 1 > product.stock) return prev;
             return prev.map((i) =>
-              i.product.id === product.id
-                ? { ...i, quantity: i.quantity + 1 }
-                : i
+              i === found ? { ...i, quantity: i.quantity + 1 } : i
             );
           }
-          return [...prev, { product, quantity: 1 }];
+          return [
+            ...prev,
+            { product, quantity: 1, ...(size ? { size } : {}) },
+          ];
         }),
-      remove: (productId) =>
-        setItems((prev) => prev.filter((i) => i.product.id !== productId)),
-      setQty: (productId, quantity) =>
+      remove: (productId, size) =>
         setItems((prev) =>
-          quantity <= 0
-            ? prev.filter((i) => i.product.id !== productId)
-            : prev.map((i) =>
-                i.product.id === productId
-                  ? {
-                      ...i,
-                      quantity: Math.min(quantity, i.product.stock),
-                    }
-                  : i
-              )
+          prev.filter(
+            (i) => !(i.product.id === productId && i.size === size)
+          )
         ),
+      setQty: (productId, quantity, size) =>
+        setItems((prev) => {
+          const line = prev.find(
+            (i) => i.product.id === productId && i.size === size
+          );
+          if (!line) return prev;
+          // Não deixa o total do produto (todos os tamanhos) passar
+          // do estoque: desconta o que já está nas outras linhas.
+          const othersQty = prev
+            .filter((i) => i.product.id === productId && i !== line)
+            .reduce((s, i) => s + i.quantity, 0);
+          const capped = Math.min(
+            quantity,
+            Math.max(0, line.product.stock - othersQty)
+          );
+          if (capped <= 0) return prev.filter((i) => i !== line);
+          return prev.map((i) =>
+            i === line ? { ...i, quantity: capped } : i
+          );
+        }),
       clear: () => setItems([]),
     };
   }, [items]);
