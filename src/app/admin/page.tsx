@@ -543,7 +543,7 @@ export default function AdminPage() {
 
   if (!authed) {
     return (
-      <>
+      <div className="page-enter">
         <h1>Área do lojista</h1>
         <p className="muted">
           Área escondida e separada da loja, só para o lojista cadastrar
@@ -564,12 +564,12 @@ export default function AdminPage() {
           ) : null}
           <button type="submit">Entrar</button>
         </form>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="page-enter">
       <h1>Área do lojista</h1>
       <div className="tabs">
         <button
@@ -1214,6 +1214,6 @@ export default function AdminPage() {
           })}
         </>
       )}
-    </>
+    </div>
   );
 }
