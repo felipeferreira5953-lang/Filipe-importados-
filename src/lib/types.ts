@@ -30,6 +30,11 @@ export type Product = {
   // anúncio certo quando chega um pedido, sem pesquisar e sem o
   // risco de comprar o produto errado.
   supplierUrl?: string;
+  // WhatsApp do fornecedor (só números, com DDI, ex.:
+  // 5581999999999). SÓ o lojista vê, no admin: quando preenchido, o
+  // pedido ganha um botão "Enviar ao fornecedor no WhatsApp" com a
+  // mensagem do pedido já pronta.
+  supplierWhatsapp?: string;
   // Tamanho para o frete por tamanho (P/M/G). Sem o campo, vale "P".
   size?: ProductSize;
   // Frete grátis: produto de fornecedor do Paraguai em que o lojista
@@ -94,6 +99,10 @@ export type Order = {
   items: OrderItem[];
   total: number;
   status: OrderStatus;
+  // Código de rastreio do envio (Correios etc.), preenchido pelo
+  // lojista no admin quando o fornecedor envia. O cliente vê o código
+  // em "Meus pedidos" e na página do pedido, com link para rastrear.
+  trackingCode?: string;
   paidMarkedByCustomer: boolean;
   receiptFileName?: string;
   receiptNote?: string;
