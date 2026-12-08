@@ -162,6 +162,9 @@ export default function ProductPage() {
         )}
         <div className="product-detail-info">
           <span className="badge">{product.category}</span>{" "}
+          {product.subcategory ? (
+            <span className="badge">{product.subcategory}</span>
+          ) : null}{" "}
           {product.freeShipping ? (
             <span className="badge badge-free">Frete grátis</span>
           ) : null}{" "}
