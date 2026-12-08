@@ -25,6 +25,7 @@ export default function ProductPage() {
   const [loading, setLoading] = useState(true);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [added, setAdded] = useState(false);
+  const [selectedSize, setSelectedSize] = useState("");
   const goToCartTimer = useRef<number | null>(null);
 
   const [name, setName] = useState("");
@@ -66,9 +67,15 @@ export default function ProductPage() {
 
   function handleAdd() {
     if (!product) return;
-    const inCart = items.find((i) => i.product.id === product.id);
-    if (inCart && inCart.quantity >= product.stock) return;
-    add(product);
+    // Produto com tamanhos (ex.: sapato): só adiciona depois que o
+    // cliente escolhe o tamanho.
+    const sizes = product.sizes ?? [];
+    if (sizes.length > 0 && !selectedSize) return;
+    const inCartTotal = items
+      .filter((i) => i.product.id === product.id)
+      .reduce((s, i) => s + i.quantity, 0);
+    if (inCartTotal >= product.stock) return;
+    add(product, selectedSize || undefined);
     setAdded(true);
     if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
     goToCartTimer.current = window.setTimeout(() => {
@@ -180,12 +187,50 @@ export default function ProductPage() {
           <p className="muted">
             {product.stock > 0 ? `Estoque: ${product.stock}` : "Esgotado"}
           </p>
+          {product.sizes && product.sizes.length > 0 ? (
+            <div>
+              <p style={{ margin: "8px 0 6px", fontWeight: 600 }}>
+                Tamanho
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {product.sizes.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSelectedSize(s)}
+                    className={
+                      selectedSize === s ? "pill pill-active" : "pill"
+                    }
+                    aria-pressed={selectedSize === s}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+              {!selectedSize ? (
+                <p className="muted" style={{ margin: "6px 0 0" }}>
+                  Escolha o tamanho para adicionar ao carrinho.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <button
             className={added ? "add-button added" : "add-button"}
-            disabled={product.stock <= 0}
+            disabled={
+              product.stock <= 0 ||
+              (product.sizes !== undefined &&
+                product.sizes.length > 0 &&
+                !selectedSize)
+            }
             onClick={handleAdd}
           >
-            {added ? "Adicionado ✓" : "Adicionar ao carrinho"}
+            {added
+              ? "Adicionado ✓"
+              : product.sizes !== undefined &&
+                  product.sizes.length > 0 &&
+                  !selectedSize
+                ? "Escolha o tamanho"
+                : "Adicionar ao carrinho"}
           </button>
           <p className="muted">
             Prazo de entrega: confirmamos no seu WhatsApp após a compra.
