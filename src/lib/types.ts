@@ -33,6 +33,12 @@ export type Product = {
   // não paga frete no checkout por este produto. Não combina com
   // frete grátis (um produto é um ou outro, nunca os dois).
   freightToConfirm?: boolean;
+  // Tamanhos/opções (ex.: sapato 34, 35, 36...). Quando preenchido,
+  // o cliente escolhe um antes de adicionar ao carrinho, e o tamanho
+  // vai no pedido p/ o lojista pedir o certo ao fornecedor. Sem o
+  // campo (ou vazio), o produto não tem escolha de tamanho. O estoque
+  // continua sendo um só por produto, não por tamanho.
+  sizes?: string[];
   // Peso e dimensões (só para produtos de marketplace, que TÊM frete):
   // servem para cotar o frete real dos Correios via Melhor Envio.
   // Produtos do Paraguai (frete grátis) não precisam preencher.
@@ -50,6 +56,8 @@ export type OrderItem = {
   name: string;
   price: number;
   quantity: number;
+  // Tamanho escolhido pelo cliente (quando o produto tem opções).
+  size?: string;
 };
 
 export type OrderStatus =
@@ -122,6 +130,9 @@ export type FreightRegion =
 export type CartItem = {
   product: Product;
   quantity: number;
+  // Tamanho escolhido pelo cliente (quando o produto tem opções).
+  // O mesmo produto com tamanhos diferentes são linhas separadas.
+  size?: string;
 };
 
 /** Avaliação de um produto, feita por um cliente.
