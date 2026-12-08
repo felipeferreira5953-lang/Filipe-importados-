@@ -157,13 +157,20 @@ export default function OrderPage({ params }: { params: { code: string } }) {
         <p className="muted">
           Produtos: {brl(order.total - order.freight)} +{" "}
           {order.freight === 0 ? (
-            <>Frete grátis</>
+            order.freightToConfirm ? (
+              <>Frete a combinar — confirmado no WhatsApp após a compra</>
+            ) : (
+              <>Frete grátis</>
+            )
           ) : (
             <>
               Frete
               {order.freightService ? ` — ${order.freightService}` : ""}
               {order.freightRegion ? ` (${order.freightRegion})` : ""}:{" "}
               {brl(order.freight)}
+              {order.freightToConfirm
+                ? " + frete a combinar (confirmado no WhatsApp)"
+                : ""}
             </>
           )}
           {order.cep ? ` — CEP ${order.cep}` : ""}
