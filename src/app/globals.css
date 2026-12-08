@@ -180,8 +180,9 @@ button.danger { background: var(--danger); }
 .hero-button { display: inline-block; margin-top: 12px; padding: 12px 24px; border-radius: 8px; background: linear-gradient(180deg, #2b7de9 0%, #0b5ed7 55%, #0a53bd 100%); color: #fff; font-weight: 700; text-decoration: none; box-shadow: 0 2px 10px rgba(11, 94, 215, 0.4); transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease; }
 .hero-button:hover { background: linear-gradient(180deg, #2b7de9 0%, #0b5ed7 55%, #0a53bd 100%); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(11, 94, 215, 0.45); filter: brightness(1.08); }
 .hero-button:active { transform: scale(0.97); box-shadow: 0 1px 5px rgba(11, 94, 215, 0.4); }
-.pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
-.pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+.pills { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; margin: 0 0 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.pills::-webkit-scrollbar { display: none; }
+.pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; flex: 0 0 auto; white-space: nowrap; transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.15s ease; }
 .pill:active { transform: scale(0.96); }
 .pill-active { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (max-width: 640px) {
