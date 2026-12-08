@@ -59,8 +59,21 @@ export default function CartPage() {
     items.length > 0 && items.every((i) => i.product.freeShipping);
   const someFreeShipping =
     !allFreeShipping && items.some((i) => i.product.freeShipping);
-  // Frete efetivo: 0 quando tudo é frete grátis; senão o cotado.
-  const effectiveFreight = allFreeShipping ? 0 : freight;
+  // Frete a combinar: algum produto tem o frete combinado com o
+  // fornecedor na hora da compra — o cliente não paga frete no
+  // checkout por ele; o valor é confirmado no WhatsApp depois.
+  const anyFreightToConfirm = items.some(
+    (i) => i.product.freightToConfirm
+  );
+  // Sem frete a cobrar no checkout: todos os itens são frete grátis
+  // ou frete a combinar. Nesse caso o CEP não é preciso p/ o frete.
+  const noFreightToCharge =
+    items.length > 0 &&
+    items.every(
+      (i) => i.product.freeShipping || i.product.freightToConfirm
+    );
+  // Frete efetivo: 0 quando nada é cobrado no checkout; senão o cotado.
+  const effectiveFreight = noFreightToCharge ? 0 : freight;
 
   const grandTotal = total + (effectiveFreight ?? 0);
 
@@ -135,14 +148,20 @@ export default function CartPage() {
       } catch {
         if (quoteReqId.current !== myId) return;
         // Sem resposta do servidor: usa a tabela que já foi carregada
-        // (frete do maior produto do carrinho).
+        // (frete do maior produto do carrinho que paga frete).
         setQuoteOptions([]);
         setSelectedOptionId("");
         setQuoteSource("table");
         setFreight(
           freightForSizeRegion(
             freightBySize,
-            largestSize(items.map((i) => i.product)),
+            largestSize(
+              items
+                .filter(
+                  (i) => !i.product.freeShipping && !i.product.freightToConfirm
+                )
+                .map((i) => i.product)
+            ),
             region
           )
         );
@@ -160,7 +179,7 @@ export default function CartPage() {
     .map((i) => `${i.product.id}:${i.quantity}`)
     .join(",");
   useEffect(() => {
-    if (cepRegion && !allFreeShipping) {
+    if (cepRegion && !noFreightToCharge) {
       void requestQuote(cepRegion, cep.replace(/\D/g, ""));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,10 +264,11 @@ export default function CartPage() {
     if (!name.trim() || !whatsapp.trim() || !address.trim()) {
       return setError("Preencha nome, WhatsApp e endereço de entrega.");
     }
-    // Frete grátis dispensa o CEP para o cálculo do frete (o CEP
+    // Sem frete a cobrar no checkout (tudo frete grátis ou frete a
+    // combinar), o CEP não é preciso para o cálculo do frete (o CEP
     // continua sendo pedido no endereço); senão, o frete da tabela
     // precisa estar calculado para fechar o pedido.
-    if (!allFreeShipping && (freight === null || !cepRegion)) {
+    if (!noFreightToCharge && (freight === null || !cepRegion)) {
       return setError(
         "Digite seu CEP para calcular o frete (ou escolha o estado abaixo)."
       );
@@ -282,8 +302,10 @@ export default function CartPage() {
 
       // Total do pedido = produtos + frete (o frete vai no Pix e no
       // InfinitePay, e o estoque continua baixando só na confirmação).
-      // Frete grátis: effectiveFreight é 0 e o pedido guarda frete 0;
-      // os campos de CEP/região só vão quando o cliente digitou o CEP.
+      // Frete grátis ou a combinar: effectiveFreight é 0 e o pedido
+      // guarda frete 0; quando há frete a combinar, o pedido guarda
+      // a marcação p/ o lojista confirmar o frete no WhatsApp. Os
+      // campos de CEP/região só vão quando o cliente digitou o CEP.
       // Quando o frete veio da cotação real, guarda também o serviço
       // escolhido (ex.: "Correios PAC").
       const cepDigits = cep.replace(/\D/g, "");
@@ -304,6 +326,7 @@ export default function CartPage() {
         stockDecremented: false,
         freight: effectiveFreight ?? 0,
         createdAt: Date.now(),
+        ...(anyFreightToConfirm ? { freightToConfirm: true } : {}),
         ...(chosenOption ? { freightService: chosenOption.name } : {}),
         ...(cepDigits ? { cep: cepDigits } : {}),
         ...(cepUf ? { uf: cepUf } : {}),
@@ -369,6 +392,9 @@ export default function CartPage() {
                     {i.product.name}{" "}
                     {i.product.freeShipping ? (
                       <span className="badge badge-free">Frete grátis</span>
+                    ) : null}{" "}
+                    {i.product.freightToConfirm ? (
+                      <span className="badge">Frete a combinar</span>
                     ) : null}
                   </td>
                   <td>
@@ -429,11 +455,18 @@ export default function CartPage() {
             </tbody>
           </table>
           <p className="price">Produtos: {brl(total)}</p>
-          {allFreeShipping ? (
-            <p>
-              <strong>Frete grátis</strong> — todos os produtos deste pedido
-              têm frete grátis.
-            </p>
+          {noFreightToCharge ? (
+            anyFreightToConfirm ? (
+              <p>
+                <strong>Frete a combinar</strong> — o valor do frete será
+                confirmado no seu WhatsApp após a compra.
+              </p>
+            ) : (
+              <p>
+                <strong>Frete grátis</strong> — todos os produtos deste
+                pedido têm frete grátis.
+              </p>
+            )
           ) : quoting ? (
             <p className="muted">Consultando o frete...</p>
           ) : quoteSource === "melhorenvio" && quoteOptions.length > 0 ? (
@@ -493,9 +526,15 @@ export default function CartPage() {
               deste pedido têm frete grátis.
             </p>
           ) : null}
+          {anyFreightToConfirm && !noFreightToCharge ? (
+            <p className="muted">
+              Frete a combinar: o frete de um dos produtos será confirmado
+              no seu WhatsApp após a compra.
+            </p>
+          ) : null}
           <p className="price">
             Total: {brl(grandTotal)}
-            {!allFreeShipping && freight === null ? " + frete" : ""}
+            {!noFreightToCharge && freight === null ? " + frete" : ""}
           </p>
 
           {(() => {
@@ -508,7 +547,7 @@ export default function CartPage() {
             // ou frete grátis): as parcelas são sobre o valor que o
             // cliente vai pagar de fato.
             if (opts.length === 0) return null;
-            if (!allFreeShipping && freight === null) return null;
+            if (!noFreightToCharge && freight === null) return null;
             const max = opts[opts.length - 1];
             return (
               <div className="card" style={{ margin: "12px 0" }}>
@@ -550,7 +589,9 @@ export default function CartPage() {
             na sua casa.{" "}
             {allFreeShipping
               ? "Frete grátis neste pedido: todos os produtos são de fornecedor com frete grátis."
-              : "O frete é calculado pelo seu CEP e somado no total."}{" "}
+              : anyFreightToConfirm && noFreightToCharge
+                ? "Frete a combinar neste pedido: o valor do frete será confirmado no seu WhatsApp após a compra."
+                : "O frete é calculado pelo seu CEP e somado no total."}{" "}
             O pagamento é via InfinitePay: Pix sem taxa ou cartão em até 12x,
             com confirmação automática. Se o InfinitePay não estiver
             configurado, o pedido cai no Pix manual na próxima tela. Prazo
@@ -583,7 +624,7 @@ export default function CartPage() {
               />
             </label>
             <label>
-              {allFreeShipping
+              {noFreightToCharge
                 ? "CEP"
                 : "CEP (para calcular o frete)"}
               <input
