@@ -379,3 +379,6 @@ src/
     infinitepay.ts        # Checkout Integrado (só servidor)
 firestore.rules  .env.example  TODO_MERCADO_PAGO.md
 ```
+
+## Transições suaves (2026-12-08)
+Todas as páginas entram com fade suave, os cartões da vitrine aparecem em cascata e a grade mostra um esqueleto enquanto carrega, para a navegação não parecer um bug.
