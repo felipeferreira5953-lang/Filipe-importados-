@@ -165,6 +165,9 @@ export default function ProductPage() {
           {product.subcategory ? (
             <span className="badge">{product.subcategory}</span>
           ) : null}{" "}
+          {product.origin === "Paraguai" ? (
+            <span className="badge">🇵🇾 Importado do Paraguai</span>
+          ) : null}{" "}
           {product.freeShipping ? (
             <span className="badge badge-free">Frete grátis</span>
           ) : null}{" "}
