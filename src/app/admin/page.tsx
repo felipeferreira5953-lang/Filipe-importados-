@@ -128,6 +128,7 @@ export default function AdminPage() {
     price: "",
     category: "",
     subcategory: "",
+    origin: "",
     stock: "",
     photoUrl: "",
     description: "",
@@ -333,6 +334,7 @@ export default function AdminPage() {
       price,
       category: form.category.trim(),
       subcategory: form.subcategory.trim(),
+      origin: form.origin.trim(),
       stock,
       photoUrl: form.photoUrl.trim(),
       description: form.description.trim(),
@@ -376,6 +378,7 @@ export default function AdminPage() {
       price: "",
       category: "",
       subcategory: "",
+      origin: "",
       stock: "",
       photoUrl: "",
       description: "",
@@ -399,6 +402,7 @@ export default function AdminPage() {
       price: String(p.price),
       category: p.category,
       subcategory: p.subcategory || "",
+      origin: p.origin || "",
       stock: String(p.stock),
       photoUrl: p.photoUrl || "",
       description: p.description || "",
@@ -638,6 +642,18 @@ export default function AdminPage() {
                 <option value="Feminino">Feminino</option>
                 <option value="Masculino">Masculino</option>
                 <option value="Unissex">Unissex</option>
+              </select>
+            </label>
+            <label>
+              Origem (opcional)
+              <select
+                value={form.origin}
+                onChange={(e) =>
+                  setForm({ ...form, origin: e.target.value })
+                }
+              >
+                <option value="">Sem origem</option>
+                <option value="Paraguai">Paraguai 🇵🇾</option>
               </select>
             </label>
             <label>
