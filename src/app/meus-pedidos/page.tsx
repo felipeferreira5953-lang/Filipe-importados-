@@ -36,7 +36,7 @@ export default function MyOrdersPage() {
   }
 
   return (
-    <>
+    <div className="page-enter">
       <h1>Meus pedidos</h1>
       <p className="muted">
         Digite o mesmo WhatsApp usado na compra e o código do pedido
@@ -116,6 +116,6 @@ export default function MyOrdersPage() {
           </div>
         </article>
       ))}
-    </>
+    </div>
   );
 }
