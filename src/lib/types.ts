@@ -14,6 +14,11 @@ export type Product = {
   name: string;
   price: number; // em reais; preço do produto (o frete é calculado pelo CEP no checkout)
   category: string;
+  // Subcategoria (ex.: sapato Feminino, Masculino ou Unissex).
+  // Opcional; sem ela o produto aparece em todas as subcategorias
+  // da categoria. Na vitrine, "Unissex" aparece tanto no filtro
+  // Feminino quanto no Masculino.
+  subcategory?: string;
   stock: number;
   photoUrl?: string;
   description?: string;
