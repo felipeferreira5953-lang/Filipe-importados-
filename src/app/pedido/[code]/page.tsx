@@ -149,6 +149,20 @@ export default function OrderPage({ params }: { params: { code: string } }) {
       <p>
         Status: <strong>{ORDER_STATUS_LABELS[order.status]}</strong>
       </p>
+      {order.trackingCode ? (
+        <p>
+          Rastreio: <strong>{order.trackingCode}</strong>{" "}
+          <a
+            href={`https://www.melhorenvio.com.br/rastreio/${encodeURIComponent(
+              order.trackingCode
+            )}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Rastrear pedido
+          </a>
+        </p>
+      ) : null}
       <p>
         Cliente: {order.customerName} — Total:{" "}
         <span className="price">{brl(order.total)}</span>
