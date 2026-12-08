@@ -49,6 +49,12 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("todas");
+  const [subcategory, setSubcategory] = useState("todas");
+  // Trocar de categoria zera a subcategoria.
+  function pickCategory(c: string) {
+    setCategory(c);
+    setSubcategory("todas");
+  }
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -128,26 +134,51 @@ export default function HomePage() {
 
   // Busca e filtro por categoria precisam enxergar o catálogo inteiro:
   // quando o cliente usa um dos dois, carrega o restante dos produtos.
-  const filtering = search.trim() !== "" || category !== "todas";
+  const filtering =
+    search.trim() !== "" || category !== "todas" || subcategory !== "todas";
   useEffect(() => {
     if (filtering && hasMore) {
       loadAll();
     }
-  }, [search, category, hasMore, filtering, loadAll]);
+  }, [search, category, subcategory, hasMore, filtering, loadAll]);
 
   const categories = useMemo(
     () => ["todas", ...Array.from(new Set(products.map((p) => p.category)))],
     [products]
   );
 
+  // Subcategorias da categoria escolhida (sem "Unissex": o unissex
+  // aparece tanto no filtro Feminino quanto no Masculino).
+  const subcategories = useMemo(() => {
+    if (category === "todas") return [];
+    const found = new Set<string>();
+    for (const p of products) {
+      if (
+        p.category === category &&
+        p.subcategory &&
+        p.subcategory !== "Unissex"
+      ) {
+        found.add(p.subcategory);
+      }
+    }
+    return [...found].sort();
+  }, [products, category]);
+
   const filtered = products.filter((p) => {
     const okCategory = category === "todas" || p.category === category;
+    // Sem subcategoria, o produto vale como Unissex: aparece em
+    // todos os filtros de subcategoria da categoria dele.
+    const sub = p.subcategory || "Unissex";
+    const okSubcategory =
+      subcategory === "todas" ||
+      sub === subcategory ||
+      sub === "Unissex";
     const q = search.trim().toLowerCase();
     const okSearch =
       !q ||
       p.name.toLowerCase().includes(q) ||
       (p.description || "").toLowerCase().includes(q);
-    return okCategory && okSearch;
+    return okCategory && okSubcategory && okSearch;
   });
 
   return (
@@ -229,7 +260,7 @@ export default function HomePage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select value={category} onChange={(e) => pickCategory(e.target.value)}>
           {categories.map((c) => (
             <option key={c} value={c}>
               {c === "todas" ? "Todas as categorias" : c}
@@ -246,9 +277,25 @@ export default function HomePage() {
               type="button"
               className={category === c ? "pill pill-active" : "pill"}
               aria-pressed={category === c}
-              onClick={() => setCategory(c)}
+              onClick={() => pickCategory(c)}
             >
               {c === "todas" ? "Todas" : c}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {subcategories.length > 0 && (
+        <div className="pills" aria-label="Filtrar por subcategoria">
+          {["todas", ...subcategories].map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={subcategory === s ? "pill pill-active" : "pill"}
+              aria-pressed={subcategory === s}
+              onClick={() => setSubcategory(s)}
+            >
+              {s === "todas" ? "Todos" : s}
             </button>
           ))}
         </div>
