@@ -37,9 +37,27 @@ import { Stars } from "@/lib/Stars";
 
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
 
-// O link do fornecedor pode ser da Shopee ou do WhatsApp. Quando é
-// WhatsApp (wa.me, api.whatsapp.com...), o botão abre a conversa
-// direto com o fornecedor; senão, abre o anúncio da Shopee.
+// O link do fornecedor pode ser da Shopee, do WhatsApp ou de outro
+// site do fornecedor (ex.: o catálogo lasthub dos sapatos). O botão
+// mostra o nome certo de cada um: WhatsApp abre a conversa, Shopee
+// abre o anúncio, qualquer outro abre a página do fornecedor.
+function supplierButtonLabel(url: string): string {
+  if (isWhatsAppUrl(url)) return "💬 Falar no WhatsApp";
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (
+      host === "shopee.com.br" ||
+      host.endsWith(".shopee.com.br") ||
+      host === "shp.ee" ||
+      host.endsWith(".shp.ee")
+    ) {
+      return "🛒 Comprar na Shopee";
+    }
+  } catch {
+    // URL inválida: cai no rótulo genérico abaixo.
+  }
+  return "🛒 Ver no fornecedor";
+}
 function isWhatsAppUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -892,9 +910,7 @@ export default function AdminPage() {
                           target="_blank"
                           rel="noreferrer"
                         >
-                          {isWhatsAppUrl(p.supplierUrl)
-                            ? "💬 Falar no WhatsApp"
-                            : "🛒 Comprar na Shopee"}
+                          {supplierButtonLabel(p.supplierUrl)}
                         </a>
                       </>
                     ) : null}
@@ -1052,9 +1068,7 @@ export default function AdminPage() {
                               target="_blank"
                               rel="noreferrer"
                             >
-                              {isWhatsAppUrl(supplierUrl)
-                                ? "💬 Falar no WhatsApp"
-                                : "🛒 Comprar na Shopee"}
+                              {supplierButtonLabel(supplierUrl)}
                             </a>
                           </>
                         ) : null}
