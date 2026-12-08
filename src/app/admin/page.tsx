@@ -97,6 +97,8 @@ export default function AdminPage() {
     supplierUrl: "",
     freeShipping: false,
     freightToConfirm: false,
+    // Tamanhos/opções, separados por vírgula (ex.: 34, 35, 36).
+    sizes: "",
     // Tamanho para o frete por tamanho (P/M/G).
     size: "P" as ProductSize,
     // Peso e dimensões (só para produtos de marketplace, que pagam
@@ -308,6 +310,12 @@ export default function AdminPage() {
       // compra e confirmado no WhatsApp depois; o cliente não paga
       // frete no checkout por este produto.
       freightToConfirm: form.freightToConfirm,
+      // Tamanhos/opções (ex.: sapato 34, 35, 36): o cliente escolhe
+      // um antes de adicionar ao carrinho. Vazio = sem escolha.
+      sizes: form.sizes
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
       // Peso/dimensões para a cotação real dos Correios (Melhor
       // Envio). null = não informado — o frete cai na tabela.
       weightKg,
@@ -334,6 +342,7 @@ export default function AdminPage() {
       supplierUrl: "",
       freeShipping: false,
       freightToConfirm: false,
+      sizes: "",
       size: "P",
       weightKg: "",
       lengthCm: "",
@@ -355,6 +364,7 @@ export default function AdminPage() {
       supplierUrl: p.supplierUrl || "",
       freeShipping: p.freeShipping ?? false,
       freightToConfirm: p.freightToConfirm ?? false,
+      sizes: (p.sizes ?? []).join(", "),
       size: p.size ?? "P",
       weightKg: p.weightKg != null ? String(p.weightKg) : "",
       lengthCm: p.lengthCm != null ? String(p.lengthCm) : "",
@@ -583,6 +593,14 @@ export default function AdminPage() {
                 value={form.stock}
                 onChange={(e) => setForm({ ...form, stock: e.target.value })}
                 required
+              />
+            </label>
+            <label>
+              Tamanhos / opções (opcional) — ex.: 34, 35, 36, 37, 38
+              <input
+                value={form.sizes}
+                onChange={(e) => setForm({ ...form, sizes: e.target.value })}
+                placeholder="Ex.: 34, 35, 36, 37, 38, 39, 40"
               />
             </label>
             <label>
@@ -820,6 +838,14 @@ export default function AdminPage() {
                         <span className="badge">Frete a combinar</span>
                       </>
                     ) : null}
+                    {p.sizes && p.sizes.length > 0 ? (
+                      <>
+                        <br />
+                        <span className="muted">
+                          Tamanhos: {p.sizes.join(", ")}
+                        </span>
+                      </>
+                    ) : null}
                     {p.supplierUrl ? (
                       <>
                         <br />
@@ -975,7 +1001,9 @@ export default function AdminPage() {
                         ?.supplierUrl || "";
                     return (
                       <li key={idx}>
-                        {i.quantity}x {i.name} — {brl(i.price * i.quantity)}
+                        {i.quantity}x {i.name}
+                        {i.size ? ` (tamanho ${i.size})` : ""} —{" "}
+                        {brl(i.price * i.quantity)}
                         {supplierUrl ? (
                           <>
                             {" — "}
