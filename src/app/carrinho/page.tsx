@@ -284,19 +284,30 @@ export default function CartPage() {
         name: i.product.name,
         price: i.product.price,
         quantity: i.quantity,
+        ...(i.size ? { size: i.size } : {}),
       }));
 
       // O estoque NÃO baixa aqui: só VERIFICAMOS se ainda tem o
       // suficiente para o pedido. A baixa acontece só quando o
       // pagamento é confirmado (webhook/check do InfinitePay ou
       // "Confirmar pagamento" do lojista), uma única vez por pedido.
+      // O estoque é um só por produto: soma as quantidades de todas
+      // as linhas dele (todos os tamanhos) antes de comparar.
+      const qtyByProduct = new Map<string, number>();
       for (const item of items) {
-        const snap = await getDoc(doc(db, "products", item.product.id));
+        qtyByProduct.set(
+          item.product.id,
+          (qtyByProduct.get(item.product.id) ?? 0) + item.quantity
+        );
+      }
+      for (const [productId, qty] of qtyByProduct) {
+        const snap = await getDoc(doc(db, "products", productId));
         const stock = (snap.data()?.stock as number) ?? 0;
-        if (!snap.exists() || stock < item.quantity) {
-          throw new Error(
-            `Estoque insuficiente para ${item.product.name}.`
-          );
+        if (!snap.exists() || stock < qty) {
+          const name =
+            items.find((i) => i.product.id === productId)?.product.name ??
+            "produto";
+          throw new Error(`Estoque insuficiente para ${name}.`);
         }
       }
 
@@ -387,9 +398,10 @@ export default function CartPage() {
             </thead>
             <tbody>
               {items.map((i) => (
-                <tr key={i.product.id}>
+                <tr key={`${i.product.id}-${i.size ?? ""}`}>
                   <td>
                     {i.product.name}{" "}
+                    {i.size ? <>— Tamanho {i.size} </> : null}
                     {i.product.freeShipping ? (
                       <span className="badge badge-free">Frete grátis</span>
                     ) : null}{" "}
@@ -417,7 +429,7 @@ export default function CartPage() {
                             : "Diminuir quantidade"
                         }
                         onClick={() =>
-                          setQty(i.product.id, i.quantity - 1)
+                          setQty(i.product.id, i.quantity - 1, i.size)
                         }
                       >
                         −
@@ -434,7 +446,7 @@ export default function CartPage() {
                         }
                         disabled={i.quantity >= i.product.stock}
                         onClick={() =>
-                          setQty(i.product.id, i.quantity + 1)
+                          setQty(i.product.id, i.quantity + 1, i.size)
                         }
                       >
                         +
@@ -445,7 +457,7 @@ export default function CartPage() {
                   <td>
                     <button
                       className="danger"
-                      onClick={() => remove(i.product.id)}
+                      onClick={() => remove(i.product.id, i.size)}
                     >
                       Remover
                     </button>
