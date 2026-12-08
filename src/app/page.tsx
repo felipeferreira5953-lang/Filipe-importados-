@@ -2,23 +2,28 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { collection, getDocs, limit, orderBy, query, startAfter } from "firebase/firestore";
+import { collection, getDocs, limit, orderBy, query, startAfter, where } from "firebase/firestore";
 import type { DocumentData, Firestore, QueryDocumentSnapshot } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
-// Vitrine paginada: 5 produtos por vez, do mais novo ao mais antigo.
-// Cada visita gasta poucas leituras do banco, p/ caber mais gente no
-// plano grátis. O botão "Ver mais produtos" busca a próxima página.
+// Vitrine paginada: 5 produtos por vez, do mais novo ao mais antigo,
+// em qualquer categoria (inclusive "Todas"). Cada visita gasta poucas
+// leituras do banco, p/ caber mais gente no plano grátis. O botão
+// "Ver mais produtos" busca a próxima página da categoria atual.
+// A consulta por categoria usa um índice composto no Firestore
+// (products: category asc, createdAt desc).
 const PAGE_SIZE = 5;
 
-// Lê uma página de produtos do banco. Devolve os produtos, o último
-// documento lido (p/ buscar a próxima página) e se ainda há mais.
+// Lê uma página de produtos do banco, já filtrada pela categoria.
+// Devolve os produtos, o último documento lido (p/ buscar a próxima
+// página) e se ainda há mais.
 async function fetchPage(
   db: Firestore,
-  after: QueryDocumentSnapshot<DocumentData> | null
+  after: QueryDocumentSnapshot<DocumentData> | null,
+  category: string
 ): Promise<{
   items: Product[];
   last: QueryDocumentSnapshot<DocumentData> | null;
@@ -27,6 +32,7 @@ async function fetchPage(
   const snap = await getDocs(
     query(
       collection(db, "products"),
+      ...(category !== "todas" ? [where("category", "==", category)] : []),
       orderBy("createdAt", "desc"),
       ...(after ? [startAfter(after)] : []),
       limit(PAGE_SIZE)
@@ -58,36 +64,71 @@ export default function HomePage() {
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  // Refs espelham o estado da paginação p/ as funções de carregar
-  // (que são estáveis) sempre enxergarem o valor atual.
+  // Produtos já vistos nesta visita (de todas as páginas e categorias):
+  // as pílulas de categoria/subcategoria são montadas a partir deles,
+  // p/ não sumirem quando a categoria muda e a vitrine recomeça.
+  const [seen, setSeen] = useState<Product[]>([]);
+  const addSeen = useCallback((items: Product[]) => {
+    setSeen((prev) => {
+      const ids = new Set(prev.map((p) => p.id));
+      const fresh = items.filter((it) => !ids.has(it.id));
+      return fresh.length ? [...prev, ...fresh] : prev;
+    });
+  }, []);
+  // Refs espelham o estado p/ as funções de carregar (que são
+  // estáveis) sempre enxergarem o valor atual.
   const lastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const hasMoreRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const loadingAllRef = useRef(false);
-  // Busca a próxima página (5 produtos) e soma aos já carregados.
+  const loadingRef = useRef(true);
+  const categoryRef = useRef(category);
+  categoryRef.current = category;
+  // Soma uma página aos produtos já carregados, sem duplicar.
+  const appendPage = useCallback(
+    (page: {
+      items: Product[];
+      last: QueryDocumentSnapshot<DocumentData> | null;
+      more: boolean;
+    }) => {
+      setProducts((prev) => {
+        const ids = new Set(prev.map((p) => p.id));
+        return [...prev, ...page.items.filter((it) => !ids.has(it.id))];
+      });
+      lastDocRef.current = page.last;
+      setLastDoc(page.last);
+      hasMoreRef.current = page.more;
+      setHasMore(page.more);
+    },
+    []
+  );
+  // Busca a próxima página (5 produtos) da categoria atual e soma
+  // aos já carregados.
   const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current || !hasMoreRef.current) return;
+    if (loadingMoreRef.current || loadingRef.current || !hasMoreRef.current)
+      return;
     const db = getDb();
     if (!db) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const page = await fetchPage(db, lastDocRef.current);
-      setProducts((prev) => [...prev, ...page.items]);
-      lastDocRef.current = page.last;
-      setLastDoc(page.last);
-      hasMoreRef.current = page.more;
-      setHasMore(page.more);
+      const page = await fetchPage(
+        db,
+        lastDocRef.current,
+        categoryRef.current
+      );
+      appendPage(page);
+      addSeen(page.items);
     } catch {
       // Mantém os produtos já carregados; o cliente pode tentar de novo.
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, []);
+  }, [appendPage, addSeen]);
 
-  // Carrega o restante do catálogo, página por página. Usado quando o
-  // cliente busca ou filtra por categoria, p/ a busca ver tudo.
+  // Carrega o restante da categoria atual, página por página. Usado
+  // quando o cliente busca, p/ a busca ver tudo.
   const loadAll = useCallback(async () => {
     if (loadingAllRef.current) return;
     const db = getDb();
@@ -95,74 +136,65 @@ export default function HomePage() {
     loadingAllRef.current = true;
     try {
       while (hasMoreRef.current) {
-        const page = await fetchPage(db, lastDocRef.current);
-        setProducts((prev) => [...prev, ...page.items]);
-        lastDocRef.current = page.last;
-        setLastDoc(page.last);
-        hasMoreRef.current = page.more;
-        setHasMore(page.more);
+        const page = await fetchPage(
+          db,
+          lastDocRef.current,
+          categoryRef.current
+        );
+        appendPage(page);
+        addSeen(page.items);
       }
     } catch {
       // Mantém os produtos já carregados.
     } finally {
       loadingAllRef.current = false;
     }
-  }, []);
+  }, [appendPage, addSeen]);
 
+  // Trocar de categoria recomeça a vitrine: primeira página (5
+  // produtos) da nova categoria. Também roda na abertura da loja.
   useEffect(() => {
-    async function load() {
+    let cancelled = false;
+    async function loadFirst() {
       const db = getDb();
       if (!db) {
+        loadingRef.current = false;
         setLoading(false);
         return;
       }
+      loadingRef.current = true;
+      setLoading(true);
+      setProducts([]);
+      lastDocRef.current = null;
+      setLastDoc(null);
+      hasMoreRef.current = false;
+      setHasMore(false);
       try {
-        const page = await fetchPage(db, null);
+        const page = await fetchPage(db, null, category);
+        if (cancelled) return;
         setProducts(page.items);
+        addSeen(page.items);
         lastDocRef.current = page.last;
         setLastDoc(page.last);
         hasMoreRef.current = page.more;
         setHasMore(page.more);
       } catch {
-        setProducts([]);
+        if (!cancelled) setProducts([]);
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          loadingRef.current = false;
+          setLoading(false);
+        }
       }
     }
-    load();
-  }, []);
+    loadFirst();
+    return () => {
+      cancelled = true;
+    };
+  }, [category, addSeen]);
 
-  // Busca e filtro por categoria precisam enxergar o catálogo inteiro:
-  // quando o cliente usa um dos dois, carrega o restante dos produtos.
   const filtering =
     search.trim() !== "" || category !== "todas" || subcategory !== "todas";
-  useEffect(() => {
-    if (filtering && hasMore) {
-      loadAll();
-    }
-  }, [search, category, subcategory, hasMore, filtering, loadAll]);
-
-  const categories = useMemo(
-    () => ["todas", ...Array.from(new Set(products.map((p) => p.category)))],
-    [products]
-  );
-
-  // Subcategorias da categoria escolhida (sem "Unissex": o unissex
-  // aparece tanto no filtro Feminino quanto no Masculino).
-  const subcategories = useMemo(() => {
-    if (category === "todas") return [];
-    const found = new Set<string>();
-    for (const p of products) {
-      if (
-        p.category === category &&
-        p.subcategory &&
-        p.subcategory !== "Unissex"
-      ) {
-        found.add(p.subcategory);
-      }
-    }
-    return [...found].sort();
-  }, [products, category]);
 
   const filtered = products.filter((p) => {
     const okCategory = category === "todas" || p.category === category;
@@ -180,6 +212,51 @@ export default function HomePage() {
       (p.description || "").toLowerCase().includes(q);
     return okCategory && okSubcategory && okSearch;
   });
+
+  // A busca precisa enxergar o catálogo inteiro: carrega o restante
+  // da categoria. Sem busca, o filtro de subcategoria só usa o que
+  // já carregou; se a página atual não tiver nada dele, busca a
+  // próxima página sozinho.
+  useEffect(() => {
+    if (loading) return;
+    if (search.trim() !== "" && hasMore) {
+      loadAll();
+    } else if (filtering && hasMore && filtered.length === 0) {
+      loadMore();
+    }
+  }, [
+    search,
+    category,
+    subcategory,
+    hasMore,
+    loading,
+    filtering,
+    filtered.length,
+    loadAll,
+    loadMore,
+  ]);
+
+  const categories = useMemo(
+    () => ["todas", ...Array.from(new Set(seen.map((p) => p.category)))],
+    [seen]
+  );
+
+  // Subcategorias da categoria escolhida (sem "Unissex": o unissex
+  // aparece tanto no filtro Feminino quanto no Masculino).
+  const subcategories = useMemo(() => {
+    if (category === "todas") return [];
+    const found = new Set<string>();
+    for (const p of seen) {
+      if (
+        p.category === category &&
+        p.subcategory &&
+        p.subcategory !== "Unissex"
+      ) {
+        found.add(p.subcategory);
+      }
+    }
+    return [...found].sort();
+  }, [seen, category]);
 
   return (
     <div className="page-enter">
@@ -304,9 +381,9 @@ export default function HomePage() {
       <p className="muted">
         {loading
           ? "Carregando produtos..."
-          : filtering && hasMore
+          : search.trim() !== "" && hasMore
             ? "Buscando em todos os produtos..."
-            : `Mostrando ${filtering ? filtered.length : products.length} produto(s) — Carrinho: ${count} item(ns)`}
+            : `Mostrando ${filtered.length} produto(s) — Carrinho: ${count} item(ns)`}
       </p>
 
       {!loading && products.length === 0 && (
@@ -349,7 +426,7 @@ export default function HomePage() {
         ))}
       </div>
 
-      {!loading && hasMore && !filtering && (
+      {!loading && hasMore && (
         <div style={{ textAlign: "center", marginTop: 20 }}>
           <button
             type="button"
