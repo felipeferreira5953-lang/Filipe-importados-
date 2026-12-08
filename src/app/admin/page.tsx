@@ -14,7 +14,7 @@ import {
 import { getDb } from "@/lib/firebase";
 import { registerCategory } from "@/lib/categories";
 import { uploadPhoto } from "@/lib/uploadPhoto";
-import { brl, whatsappLink } from "@/lib/format";
+import { brl, normalizeWhatsapp, whatsappLink } from "@/lib/format";
 import {
   DEFAULT_FREIGHT_BY_SIZE,
   FREIGHT_REGIONS,
@@ -135,6 +135,8 @@ export default function AdminPage() {
     description: "",
     // Link do anúncio do fornecedor (Shopee) — só o lojista vê.
     supplierUrl: "",
+    // WhatsApp do fornecedor (só números, com DDI) — só o lojista vê.
+    supplierWhatsapp: "",
     freeShipping: false,
     freightToConfirm: false,
     // Tamanhos/opções, separados por vírgula (ex.: 34, 35, 36).
@@ -177,6 +179,11 @@ export default function AdminPage() {
   const [photoError, setPhotoError] = useState("");
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [confirmingPaymentId, setConfirmingPaymentId] = useState<string | null>(null);
+  // Rastreio do pedido (dropshipping): o que o lojista digitou no
+  // campo de cada pedido, antes de salvar.
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
+  const [savingTrackingId, setSavingTrackingId] = useState<string | null>(null);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -342,6 +349,9 @@ export default function AdminPage() {
       // Link do fornecedor (Shopee ou WhatsApp) — só o lojista vê,
       // no admin, para comprar o produto certo quando chega o pedido.
       supplierUrl: form.supplierUrl.trim(),
+      // WhatsApp do fornecedor (só números, com DDI) — só o lojista
+      // vê; sem ele, o pedido não ganha o botão de enviar no WhatsApp.
+      supplierWhatsapp: normalizeWhatsapp(form.supplierWhatsapp),
       // Tamanho para o frete por tamanho: o frete do pedido é o do
       // MAIOR produto do carrinho.
       size: form.size,
@@ -392,6 +402,7 @@ export default function AdminPage() {
       photoUrl: "",
       description: "",
       supplierUrl: "",
+      supplierWhatsapp: "",
       freeShipping: false,
       freightToConfirm: false,
       sizes: "",
@@ -416,6 +427,7 @@ export default function AdminPage() {
       photoUrl: p.photoUrl || "",
       description: p.description || "",
       supplierUrl: p.supplierUrl || "",
+      supplierWhatsapp: p.supplierWhatsapp || "",
       freeShipping: p.freeShipping ?? false,
       freightToConfirm: p.freightToConfirm ?? false,
       sizes: (p.sizes ?? []).join(", "),
@@ -451,6 +463,83 @@ export default function AdminPage() {
     if (!db) return;
     await updateDoc(doc(db, "orders", order.id), { status });
     loadAll();
+  }
+
+  // Mensagem pronta p/ o fornecedor com os dados do pedido, p/ o
+  // lojista só apertar enviar no WhatsApp, sem digitar nada.
+  function supplierMessage(order: Order, items: Order["items"]): string {
+    const lines = items.map(
+      (i) =>
+        `${i.quantity}x ${i.name}${i.size ? ` (tamanho ${i.size})` : ""} — ${brl(
+          i.price * i.quantity
+        )}`
+    );
+    return [
+      `Olá! Pedido ${order.code} — Filipe Importados.`,
+      ...lines,
+      `Cliente: ${order.customerName}`,
+      `Entrega: ${order.address}${order.cep ? ` — CEP ${order.cep}` : ""}`,
+    ].join("\n");
+  }
+
+  // Agrupa os itens do pedido pelo WhatsApp do fornecedor de cada
+  // produto (quando cadastrado no produto): cada fornecedor recebe
+  // só os itens dele, com o endereço do cliente.
+  function supplierGroups(order: Order): { phone: string; items: Order["items"] }[] {
+    const groups = new Map<string, Order["items"]>();
+    for (const item of order.items) {
+      const phone =
+        products.find((p) => p.id === item.productId)?.supplierWhatsapp || "";
+      if (!phone) continue;
+      const list = groups.get(phone) ?? [];
+      list.push(item);
+      groups.set(phone, list);
+    }
+    return [...groups.entries()].map(([phone, items]) => ({ phone, items }));
+  }
+
+  // Salva o código de rastreio do pedido. O cliente passa a ver o
+  // código em "Meus pedidos" e na página do pedido.
+  async function saveTracking(order: Order) {
+    const db = getDb();
+    if (!db) return;
+    const code = (trackingDrafts[order.id] ?? order.trackingCode ?? "")
+      .trim()
+      .toUpperCase();
+    setSavingTrackingId(order.id);
+    try {
+      await updateDoc(doc(db, "orders", order.id), {
+        trackingCode: code || null,
+      });
+      setOrders((prev) =>
+        prev.map((x) =>
+          x.id === order.id
+            ? { ...x, trackingCode: code || undefined }
+            : x
+        )
+      );
+      setSaved("Rastreio salvo.");
+    } catch {
+      setError("Não foi possível salvar o rastreio. Tente novamente.");
+    } finally {
+      setSavingTrackingId(null);
+    }
+  }
+
+  // Copia os dados do pedido prontos p/ colar no WhatsApp de
+  // qualquer fornecedor (serve também quando o produto não tem o
+  // WhatsApp do fornecedor cadastrado).
+  async function copyOrder(order: Order) {
+    try {
+      await navigator.clipboard.writeText(supplierMessage(order, order.items));
+      setCopiedOrderId(order.id);
+      setTimeout(
+        () => setCopiedOrderId((cur) => (cur === order.id ? null : cur)),
+        3000
+      );
+    } catch {
+      setError("Não foi possível copiar. Copie o texto do pedido manualmente.");
+    }
   }
 
   // Confirmação do Pix manual: o servidor marca o pedido como pago
@@ -753,10 +842,22 @@ export default function AdminPage() {
                 placeholder="https://shopee.com.br/... ou https://wa.me/55..."
               />
             </label>
+            <label>
+              WhatsApp do fornecedor (opcional) — só você vê
+              <input
+                value={form.supplierWhatsapp}
+                onChange={(e) =>
+                  setForm({ ...form, supplierWhatsapp: e.target.value })
+                }
+                placeholder="Ex.: 5581999999999 (só números, com DDI 55)"
+              />
+            </label>
             <p className="muted" style={{ margin: 0 }}>
               Cole aqui o link do anúncio na Shopee ou o link do WhatsApp
               do fornecedor. Quando chegar um pedido, o botão abre direto
-              o anúncio ou a conversa, sem você precisar pesquisar.
+              o anúncio ou a conversa, sem você precisar pesquisar. Se
+              preencher o WhatsApp do fornecedor acima, o pedido ganha um
+              botão que já abre a conversa com a mensagem pronta.
             </p>
             <p className="muted" style={{ margin: 0 }}>
               Peso e tamanho — opcional, só para produtos de marketplace
@@ -1108,6 +1209,65 @@ export default function AdminPage() {
                     ? ` — comprovante: ${o.receiptFileName}`
                     : ""}
                 </p>
+                {/* Rastreio + envio ao fornecedor (dropshipping). */}
+                <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+                  <label>
+                    Código de rastreio
+                    <input
+                      placeholder="Ex.: AB123456789BR"
+                      value={trackingDrafts[o.id] ?? o.trackingCode ?? ""}
+                      onChange={(e) =>
+                        setTrackingDrafts((prev) => ({
+                          ...prev,
+                          [o.id]: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <div className="tabs" style={{ margin: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => saveTracking(o)}
+                      disabled={savingTrackingId === o.id}
+                    >
+                      {savingTrackingId === o.id
+                        ? "Salvando..."
+                        : "Salvar rastreio"}
+                    </button>
+                    {o.status === "aguardando_pagamento" ? (
+                      <span className="muted">
+                        Confirme o pagamento antes de enviar ao fornecedor.
+                      </span>
+                    ) : (
+                      <>
+                        {supplierGroups(o).map(({ phone, items }) => (
+                          <a
+                            key={phone}
+                            href={whatsappLink(
+                              phone,
+                              supplierMessage(o, items)
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <button type="button" className="secondary">
+                              📲 Enviar ao fornecedor no WhatsApp
+                            </button>
+                          </a>
+                        ))}
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => copyOrder(o)}
+                        >
+                          {copiedOrderId === o.id
+                            ? "Copiado ✓"
+                            : "Copiar dados do pedido"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
                 <div className="tabs">
                   <button
                     onClick={() => confirmPayment(o)}
