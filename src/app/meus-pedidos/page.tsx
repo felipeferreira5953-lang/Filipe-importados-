@@ -108,6 +108,20 @@ export default function MyOrdersPage() {
               ))}
             </ul>
             <p className="muted">Entrega: {o.address}</p>
+            {o.trackingCode ? (
+              <p>
+                Rastreio: <strong>{o.trackingCode}</strong>{" "}
+                <a
+                  href={`https://www.melhorenvio.com.br/rastreio/${encodeURIComponent(
+                    o.trackingCode
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Rastrear pedido
+                </a>
+              </p>
+            ) : null}
             <p className="muted">
               {o.paidMarkedByCustomer
                 ? "Você já marcou que pagou. O lojista vai confirmar o pagamento."
