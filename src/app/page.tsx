@@ -351,13 +351,6 @@ export default function HomePage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select value={category} onChange={(e) => pickCategory(e.target.value)}>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c === "todas" ? "Todas as categorias" : c}
-            </option>
-          ))}
-        </select>
       </div>
 
       {categories.length > 1 && (
