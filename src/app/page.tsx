@@ -50,6 +50,20 @@ async function fetchPage(
   };
 }
 
+// Categorias da loja: aparecem desde a abertura, sem esperar o
+// banco carregar, p/ a fileira de pílulas não surgir do nada e
+// empurrar a vitrine p/ baixo (era isso que parecia bug na abertura).
+// O banco só confirma/completa a lista depois.
+const DEFAULT_CATEGORIES = [
+  "Eletrônicos",
+  "Calçados",
+  "Perfumes",
+  "Fones de Ouvido",
+  "Smartwatch",
+  "Caixas de Som",
+  "Acessórios",
+];
+
 export default function HomePage() {
   const { count } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
@@ -248,7 +262,7 @@ export default function HomePage() {
   ]);
 
   const categories = useMemo(() => {
-    const all = ["todas", ...storedCategories];
+    const all = ["todas", ...DEFAULT_CATEGORIES, ...storedCategories];
     for (const c of new Set(seen.map((p) => p.category))) {
       if (!all.includes(c)) all.push(c);
     }
