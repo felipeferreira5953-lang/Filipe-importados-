@@ -198,6 +198,17 @@ export default function RootLayout({
               </div>
               <div className="footer-block">
                 <p>
+                  <a
+                    href="https://lojas-filipe.vercel.app"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Quer uma loja assim pra você?
+                  </a>
+                </p>
+              </div>
+              <div className="footer-block">
+                <p>
                   <Link className="admin-button" href="/admin">
                     <svg
                       viewBox="0 0 24 24"
