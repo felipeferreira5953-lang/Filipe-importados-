@@ -199,7 +199,7 @@ export default function RootLayout({
               <div className="footer-block">
                 <p>
                   <a
-                    href="https://lojas-filipe.vercel.app"
+                    href="https://sua-loja-pronta.vercel.app"
                     target="_blank"
                     rel="noreferrer"
                   >
