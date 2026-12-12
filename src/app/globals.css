@@ -185,6 +185,33 @@ button.danger { background: var(--danger); }
 .pill { background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; font-weight: 600; width: auto; flex: 0 0 auto; white-space: nowrap; transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.15s ease; }
 .pill:active { transform: scale(0.96); }
 .pill-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+/* Carrossel de banners (estilo Shopee) abaixo do hero. */
+.banner-carousel { margin: 0 0 4px; }
+.banner-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; border-radius: 16px; }
+.banner-track::-webkit-scrollbar { display: none; }
+.banner-slide { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.banner-card { display: flex; align-items: center; gap: 16px; height: 148px; padding: 18px 22px; border-radius: 16px; background: radial-gradient(420px 180px at 88% -20%, rgba(77, 159, 255, 0.45), transparent 60%), linear-gradient(120deg, #0b5ed7 0%, #123a6e 70%, #0a1626 100%); border: 1px solid #24486e; color: #fff; text-decoration: none; box-shadow: 0 8px 24px rgba(10, 22, 38, 0.22); overflow: hidden; }
+.banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.banner-title { font-size: 1.45rem; font-weight: 800; line-height: 1.15; letter-spacing: 0.3px; }
+.banner-sub { font-size: 0.95rem; font-weight: 600; color: #cfe3ff; line-height: 1.35; }
+.banner-button { margin-top: 6px; padding: 7px 14px; border-radius: 999px; background: #fff; color: #0b5ed7; font-size: 0.85rem; font-weight: 800; }
+.banner-image { flex: 0 0 auto; width: 112px; height: 112px; object-fit: cover; border-radius: 14px; background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
+.banner-emoji { flex: 0 0 auto; width: 112px; height: 112px; display: flex; align-items: center; justify-content: center; font-size: 3.6rem; border-radius: 14px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.25); }
+.banner-dots { display: flex; justify-content: center; gap: 6px; padding: 8px 0 2px; }
+.banner-dot { width: 8px; height: 8px; padding: 0; border: none; border-radius: 999px; background: #b9d2f2; cursor: pointer; transition: width 0.2s ease, background-color 0.2s ease; }
+.banner-dot-active { width: 22px; background: var(--accent); }
+@media (max-width: 640px) {
+  .banner-card { height: 124px; padding: 14px 16px; gap: 12px; border-radius: 14px; }
+  .banner-title { font-size: 1.12rem; }
+  .banner-sub { font-size: 0.82rem; }
+  .banner-button { padding: 6px 12px; font-size: 0.8rem; }
+  .banner-image, .banner-emoji { width: 92px; height: 92px; border-radius: 12px; }
+  .banner-emoji { font-size: 2.9rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-track { scroll-behavior: auto; }
+  .banner-dot { transition: none; }
+}
 @media (max-width: 640px) {
   /* Banner pensado para o celular: tudo centralizado, compacto e sem
      estourar a largura da tela. No computador nada disto se aplica. */
