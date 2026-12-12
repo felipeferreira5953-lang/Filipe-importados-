@@ -34,14 +34,7 @@ const MAX_LIMIT = 30;
 // Open API de afiliados).
 const SORT_HIGHEST_COMMISSION = 2;
 
-const QUERY = `
-  query Achados($keyword: String, $sortType: Int, $page: Int, $limit: Int) {
-    productOfferV2(
-      keyword: $keyword
-      sortType: $sortType
-      page: $page
-      limit: $limit
-    ) {
+const QUERY_FIELDS = `
       nodes {
         itemId
         productName
@@ -49,7 +42,6 @@ const QUERY = `
         priceMax
         priceDiscountRate
         commissionRate
-        commission
         imageUrl
         productLink
         offerLink
@@ -57,8 +49,6 @@ const QUERY = `
         ratingStar
         sales
       }
-    }
-  }
 `;
 
 type Offer = {
@@ -139,16 +129,15 @@ export async function GET(req: Request) {
       ? Math.min(Math.floor(rawLimit), MAX_LIMIT)
       : DEFAULT_LIMIT;
 
+  // Argumentos inline (formato dos exemplos que funcionam na Open
+  // API); keyword escapada via JSON.stringify.
+  const query =
+    `query { productOfferV2(keyword: ${JSON.stringify(keyword)}, ` +
+    `sortType: ${SORT_HIGHEST_COMMISSION}, page: 1, limit: ${limit}) ` +
+    `{ ${QUERY_FIELDS} } }`;
+
   // Corpo montado uma vez só: a assinatura é sobre esta string exata.
-  const payload = JSON.stringify({
-    query: QUERY,
-    variables: {
-      keyword,
-      sortType: SORT_HIGHEST_COMMISSION,
-      page: 1,
-      limit,
-    },
-  });
+  const payload = JSON.stringify({ query });
 
   const timestamp = Math.floor(Date.now() / 1000);
   const signature = createHash("sha256")
