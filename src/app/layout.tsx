@@ -206,6 +206,15 @@ export default function RootLayout({
                     Quer uma loja assim pra você?
                   </a>
                 </p>
+                <p>
+                  <a
+                    href="https://achados-filipe-importados.vercel.app"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Nosso blog de achados
+                  </a>
+                </p>
               </div>
               <div className="footer-block">
                 <p>
