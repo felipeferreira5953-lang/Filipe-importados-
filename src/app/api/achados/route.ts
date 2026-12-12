@@ -1,0 +1,237 @@
+import { createHash } from "crypto";
+import { NextResponse } from "next/server";
+
+// Achados Shopee (afiliado) — Filipe Importados.
+//
+// GET /api/achados?keyword=fone&limit=10
+//   keyword: termo de busca (padrão "ofertas")
+//   limit:   quantas ofertas devolver (padrão 10, máximo 30)
+//
+// Busca ofertas na Open API de afiliados da Shopee
+// (productOfferV2, ordenado por maior comissão) e devolve JSON já
+// mapeado para a seção de achados. Os links devolvidos (offerLink)
+// já são os links de afiliado do lojista.
+//
+// Credenciais SÓ no servidor, via variáveis de ambiente:
+//   SHOPEE_AFFILIATE_APP_ID e SHOPEE_AFFILIATE_SECRET
+// Sem elas, a rota responde 503 e nada quebra no resto da loja.
+//
+// Assinatura exigida pela Shopee em cada chamada:
+//   Authorization: SHA256 Credential={AppId}, Timestamp={segundos},
+//                  Signature={sha256(AppId + Timestamp + Payload + Secret)}
+// onde Payload é a string JSON EXATA do corpo enviado. Por isso o
+// corpo é montado uma vez só, como string, e reusado na assinatura
+// e no fetch. AppId, Secret e assinatura nunca são logados.
+
+const SHOPEE_GRAPHQL_URL =
+  "https://open-api.affiliate.shopee.com.br/graphql";
+
+const DEFAULT_KEYWORD = "ofertas";
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 30;
+
+// sortType 2 = maior comissão primeiro (documentação pública da
+// Open API de afiliados).
+const SORT_HIGHEST_COMMISSION = 2;
+
+const QUERY = `
+  query Achados($keyword: String, $sortType: Int, $page: Int, $limit: Int) {
+    productOfferV2(
+      keyword: $keyword
+      sortType: $sortType
+      page: $page
+      limit: $limit
+    ) {
+      nodes {
+        itemId
+        productName
+        priceMin
+        priceMax
+        priceDiscountRate
+        commissionRate
+        commission
+        imageUrl
+        productLink
+        offerLink
+        shopName
+        ratingStar
+        sales
+      }
+    }
+  }
+`;
+
+type Offer = {
+  itemId: string;
+  name: string;
+  priceMin: string | null;
+  priceMax: string | null;
+  discountRate: number | null;
+  commissionRate: string | null;
+  commission: string | null;
+  imageUrl: string | null;
+  productLink: string | null;
+  offerLink: string | null;
+  shopName: string | null;
+  ratingStar: string | null;
+  sales: number | null;
+};
+
+// A Shopee mistura tipos (número ou string) em vários campos;
+// aqui tudo é lido de forma defensiva, sem confiar no formato.
+function asString(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+}
+
+function asNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function mapOffer(node: unknown): Offer | null {
+  if (!node || typeof node !== "object") return null;
+  const n = node as Record<string, unknown>;
+  const itemId = asString(n.itemId);
+  const name = asString(n.productName);
+  // Sem id ou sem nome, a oferta não serve para a vitrine.
+  if (!itemId || !name) return null;
+  return {
+    itemId,
+    name,
+    priceMin: asString(n.priceMin),
+    priceMax: asString(n.priceMax),
+    discountRate: asNumber(n.priceDiscountRate),
+    commissionRate: asString(n.commissionRate),
+    commission: asString(n.commission),
+    imageUrl: asString(n.imageUrl),
+    productLink: asString(n.productLink),
+    offerLink: asString(n.offerLink),
+    shopName: asString(n.shopName),
+    ratingStar: asString(n.ratingStar),
+    sales: asNumber(n.sales),
+  };
+}
+
+export async function GET(req: Request) {
+  const appId = process.env.SHOPEE_AFFILIATE_APP_ID || "";
+  const secret = process.env.SHOPEE_AFFILIATE_SECRET || "";
+  if (!appId || !secret) {
+    return NextResponse.json(
+      { error: "afiliado nao configurado" },
+      { status: 503 }
+    );
+  }
+
+  const url = new URL(req.url);
+  const keyword =
+    url.searchParams.get("keyword")?.trim() || DEFAULT_KEYWORD;
+  const rawLimit = Number(url.searchParams.get("limit"));
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(Math.floor(rawLimit), MAX_LIMIT)
+      : DEFAULT_LIMIT;
+
+  // Corpo montado uma vez só: a assinatura é sobre esta string exata.
+  const payload = JSON.stringify({
+    query: QUERY,
+    variables: {
+      keyword,
+      sortType: SORT_HIGHEST_COMMISSION,
+      page: 1,
+      limit,
+    },
+  });
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = createHash("sha256")
+    .update(`${appId}${timestamp}${payload}${secret}`)
+    .digest("hex");
+
+  let data: unknown;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let res: Response;
+    try {
+      res = await fetch(SHOPEE_GRAPHQL_URL, {
+        method: "POST",
+        headers: {
+          Authorization:
+            `SHA256 Credential=${appId}, Timestamp=${timestamp}, ` +
+            `Signature=${signature}`,
+          "Content-Type": "application/json",
+        },
+        body: payload,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!res.ok) {
+      // Só o status vai para o log/resposta: nada de credencial.
+      console.error("Shopee afiliados retornou HTTP", res.status);
+      return NextResponse.json(
+        { error: "shopee", detail: `HTTP ${res.status}` },
+        { status: 502 }
+      );
+    }
+    data = await res.json().catch(() => null);
+  } catch (err) {
+    console.error(
+      "Falha ao buscar achados na Shopee:",
+      err instanceof Error ? err.message : err
+    );
+    return NextResponse.json(
+      { error: "shopee", detail: "falha de rede ou timeout" },
+      { status: 502 }
+    );
+  }
+
+  const body = (data ?? {}) as {
+    data?: { productOfferV2?: { nodes?: unknown } };
+    errors?: Array<{ message?: unknown }>;
+  };
+
+  // Erro GraphQL da Shopee (ex.: assinatura inválida, sem acesso à
+  // Open API): devolve 502 com a mensagem resumida, sem credencial.
+  if (Array.isArray(body.errors) && body.errors.length > 0) {
+    const detail =
+      asString(body.errors[0]?.message) || "erro desconhecido";
+    console.error("Shopee afiliados retornou erro GraphQL:", detail);
+    return NextResponse.json(
+      { error: "shopee", detail },
+      { status: 502 }
+    );
+  }
+
+  const nodes = Array.isArray(body.data?.productOfferV2?.nodes)
+    ? body.data.productOfferV2.nodes
+    : [];
+  const offers = nodes
+    .map(mapOffer)
+    .filter((offer): offer is Offer => offer !== null);
+
+  return NextResponse.json(
+    {
+      updatedAt: new Date().toISOString(),
+      keyword,
+      offers,
+    },
+    {
+      headers: {
+        // Achado não precisa ser em tempo real: 30 min de cache no
+        // CDN e mais 1h servindo o cache enquanto atualiza atrás.
+        "Cache-Control":
+          "public, s-maxage=1800, stale-while-revalidate=3600",
+      },
+    }
+  );
+}
