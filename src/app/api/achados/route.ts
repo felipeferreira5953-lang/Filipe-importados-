@@ -146,50 +146,83 @@ export async function GET(req: Request) {
   // Corpo montado uma vez só: a assinatura é sobre esta string exata.
   const payload = JSON.stringify({ query });
 
-  const timestamp = Math.floor(Date.now() / 1000);
-  const signature = createHash("sha256")
-    .update(`${appId}${timestamp}${payload}${secret}`)
-    .digest("hex");
+  // A Shopee às vezes demora (a primeira chamada do dia estourava
+  // os 10s antigos e a página mostrava erro). Timeout de 25s e,
+  // se falhar por rede/timeout ou HTTP 5xx, uma segunda tentativa
+  // com assinatura nova (timestamp novo) antes de desistir.
+  const SHOPEE_TIMEOUT_MS = 25000;
+  const MAX_ATTEMPTS = 2;
 
-  let data: unknown;
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    let res: Response;
+  type AttemptResult =
+    | { ok: true; data: unknown }
+    | { ok: false; retryable: boolean; detail: string };
+
+  async function attempt(): Promise<AttemptResult> {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = createHash("sha256")
+      .update(`${appId}${timestamp}${payload}${secret}`)
+      .digest("hex");
     try {
-      res = await fetch(SHOPEE_GRAPHQL_URL, {
-        method: "POST",
-        headers: {
-          Authorization:
-            `SHA256 Credential=${appId}, Timestamp=${timestamp}, ` +
-            `Signature=${signature}`,
-          "Content-Type": "application/json",
-        },
-        body: payload,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (!res.ok) {
-      // Só o status vai para o log/resposta: nada de credencial.
-      console.error("Shopee afiliados retornou HTTP", res.status);
-      return NextResponse.json(
-        { error: "shopee", detail: `HTTP ${res.status}` },
-        { status: 502, headers: CORS_HEADERS }
+      const controller = new AbortController();
+      const timeout = setTimeout(
+        () => controller.abort(),
+        SHOPEE_TIMEOUT_MS
       );
+      let res: Response;
+      try {
+        res = await fetch(SHOPEE_GRAPHQL_URL, {
+          method: "POST",
+          headers: {
+            Authorization:
+              `SHA256 Credential=${appId}, Timestamp=${timestamp}, ` +
+              `Signature=${signature}`,
+            "Content-Type": "application/json",
+          },
+          body: payload,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (!res.ok) {
+        // Só o status vai para o log/resposta: nada de credencial.
+        console.error("Shopee afiliados retornou HTTP", res.status);
+        return {
+          ok: false,
+          retryable: res.status >= 500,
+          detail: `HTTP ${res.status}`,
+        };
+      }
+      const data = await res.json().catch(() => null);
+      return { ok: true, data };
+    } catch (err) {
+      console.error(
+        "Falha ao buscar achados na Shopee:",
+        err instanceof Error ? err.message : err
+      );
+      return {
+        ok: false,
+        retryable: true,
+        detail: "falha de rede ou timeout",
+      };
     }
-    data = await res.json().catch(() => null);
-  } catch (err) {
-    console.error(
-      "Falha ao buscar achados na Shopee:",
-      err instanceof Error ? err.message : err
-    );
+  }
+
+  let result = await attempt();
+  for (
+    let tries = 1;
+    !result.ok && result.retryable && tries < MAX_ATTEMPTS;
+    tries++
+  ) {
+    result = await attempt();
+  }
+  if (!result.ok) {
     return NextResponse.json(
-      { error: "shopee", detail: "falha de rede ou timeout" },
+      { error: "shopee", detail: result.detail },
       { status: 502, headers: CORS_HEADERS }
     );
   }
+  const data: unknown = result.data;
 
   const body = (data ?? {}) as {
     data?: { productOfferV2?: { nodes?: unknown } };
