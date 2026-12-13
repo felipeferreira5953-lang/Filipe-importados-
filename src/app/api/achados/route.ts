@@ -3,9 +3,11 @@ import { NextResponse } from "next/server";
 
 // Achados Shopee (afiliado) — Filipe Importados.
 //
-// GET /api/achados?keyword=fone&limit=10
+// GET /api/achados?keyword=fone&limit=10&page=1
 //   keyword: termo de busca (padrão "ofertas")
 //   limit:   quantas ofertas devolver (padrão 10, máximo 30)
+//   page:    página das ofertas (padrão 1, máximo 20); a resposta
+//            traz hasNextPage para o botão "Ver mais ofertas"
 //
 // Busca ofertas na Open API de afiliados da Shopee
 // (productOfferV2, ordenado por maior comissão) e devolve JSON já
@@ -29,6 +31,7 @@ const SHOPEE_GRAPHQL_URL =
 const DEFAULT_KEYWORD = "ofertas";
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 30;
+const MAX_PAGE = 20;
 
 // A página "Achados Shopee" do blog busca esta rota de outro
 // domínio; sem este header o navegador bloqueia a leitura.
@@ -55,6 +58,11 @@ const QUERY_FIELDS = `
         shopName
         ratingStar
         sales
+      }
+      pageInfo {
+        page
+        limit
+        hasNextPage
       }
 `;
 
@@ -135,12 +143,17 @@ export async function GET(req: Request) {
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(Math.floor(rawLimit), MAX_LIMIT)
       : DEFAULT_LIMIT;
+  const rawPage = Number(url.searchParams.get("page"));
+  const page =
+    Number.isFinite(rawPage) && rawPage > 0
+      ? Math.min(Math.floor(rawPage), MAX_PAGE)
+      : 1;
 
   // Argumentos inline (formato dos exemplos que funcionam na Open
   // API); keyword escapada via JSON.stringify.
   const query =
     `query { productOfferV2(keyword: ${JSON.stringify(keyword)}, ` +
-    `sortType: ${SORT_HIGHEST_COMMISSION}, page: 1, limit: ${limit}) ` +
+    `sortType: ${SORT_HIGHEST_COMMISSION}, page: ${page}, limit: ${limit}) ` +
     `{ ${QUERY_FIELDS} } }`;
 
   // Corpo montado uma vez só: a assinatura é sobre esta string exata.
@@ -225,7 +238,12 @@ export async function GET(req: Request) {
   const data: unknown = result.data;
 
   const body = (data ?? {}) as {
-    data?: { productOfferV2?: { nodes?: unknown } };
+    data?: {
+      productOfferV2?: {
+        nodes?: unknown;
+        pageInfo?: { hasNextPage?: unknown };
+      };
+    };
     errors?: Array<{ message?: unknown }>;
   };
 
@@ -248,10 +266,21 @@ export async function GET(req: Request) {
     .map(mapOffer)
     .filter((offer): offer is Offer => offer !== null);
 
+  // hasNextPage vem do pageInfo da Shopee; se ela não mandar,
+  // estima pela página cheia (e nunca passa do teto de páginas).
+  const rawHasNext = body.data?.productOfferV2?.pageInfo?.hasNextPage;
+  const hasNextPage =
+    page < MAX_PAGE &&
+    (typeof rawHasNext === "boolean"
+      ? rawHasNext
+      : nodes.length >= limit);
+
   return NextResponse.json(
     {
       updatedAt: new Date().toISOString(),
       keyword,
+      page,
+      hasNextPage,
       offers,
     },
     {
