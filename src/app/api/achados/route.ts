@@ -30,6 +30,13 @@ const DEFAULT_KEYWORD = "ofertas";
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 30;
 
+// A página "Achados Shopee" do blog busca esta rota de outro
+// domínio; sem este header o navegador bloqueia a leitura.
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin":
+    "https://achados-filipe-importados.vercel.app",
+};
+
 // sortType 2 = maior comissão primeiro (documentação pública da
 // Open API de afiliados).
 const SORT_HIGHEST_COMMISSION = 2;
@@ -116,7 +123,7 @@ export async function GET(req: Request) {
   if (!appId || !secret) {
     return NextResponse.json(
       { error: "afiliado nao configurado" },
-      { status: 503 }
+      { status: 503, headers: CORS_HEADERS }
     );
   }
 
@@ -169,7 +176,7 @@ export async function GET(req: Request) {
       console.error("Shopee afiliados retornou HTTP", res.status);
       return NextResponse.json(
         { error: "shopee", detail: `HTTP ${res.status}` },
-        { status: 502 }
+        { status: 502, headers: CORS_HEADERS }
       );
     }
     data = await res.json().catch(() => null);
@@ -180,7 +187,7 @@ export async function GET(req: Request) {
     );
     return NextResponse.json(
       { error: "shopee", detail: "falha de rede ou timeout" },
-      { status: 502 }
+      { status: 502, headers: CORS_HEADERS }
     );
   }
 
@@ -197,7 +204,7 @@ export async function GET(req: Request) {
     console.error("Shopee afiliados retornou erro GraphQL:", detail);
     return NextResponse.json(
       { error: "shopee", detail },
-      { status: 502 }
+      { status: 502, headers: CORS_HEADERS }
     );
   }
 
@@ -216,6 +223,7 @@ export async function GET(req: Request) {
     },
     {
       headers: {
+        ...CORS_HEADERS,
         // Achado não precisa ser em tempo real: 30 min de cache no
         // CDN e mais 1h servindo o cache enquanto atualiza atrás.
         "Cache-Control":
