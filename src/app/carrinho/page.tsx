@@ -10,6 +10,7 @@ import {
   getDoc,
 } from "firebase/firestore";
 import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import { brl, generateOrderCode, normalizeWhatsapp } from "@/lib/format";
 import { installmentOptions } from "@/lib/installments";
@@ -33,6 +34,9 @@ import type {
 
 export default function CartPage() {
   const { items, total, setQty, remove, clear } = useCart();
+  // Conta OPCIONAL: logado, pré-preenche os dados salvos e o pedido
+  // guarda o uid. Sem conta, o checkout é exatamente o de sempre.
+  const { user, profile, saveProfile } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -98,6 +102,22 @@ export default function CartPage() {
       setFreightBySize(settings.bySize)
     );
   }, []);
+
+  // Cliente logado: pré-preenche nome, WhatsApp, endereço e CEP
+  // salvos na conta (uma vez só, tudo editável). O CEP salvo já
+  // dispara a consulta de frete, igual a digitar na mão.
+  const prefilledRef = useRef(false);
+  useEffect(() => {
+    if (prefilledRef.current || !user || !profile) return;
+    prefilledRef.current = true;
+    if (profile.name) setName((v) => v || profile.name);
+    if (profile.whatsapp) setWhatsapp((v) => v || profile.whatsapp || "");
+    if (profile.address) setAddress((v) => v || profile.address || "");
+    if (profile.cep && profile.cep.replace(/\D/g, "").length === 8) {
+      void handleCepChange(profile.cep);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, profile]);
 
   // Pergunta o frete ao servidor: ele tenta o Melhor Envio (frete
   // real) e cai na tabela quando não dá para cotar. O CEP já foi
@@ -326,6 +346,10 @@ export default function CartPage() {
           : undefined;
       const order: Omit<Order, "id"> = {
         code,
+        // Compra logada: vincula o pedido à conta do cliente p/
+        // aparecer em "Minha conta". Sem conta, sem estes campos.
+        ...(user ? { customerUid: user.uid } : {}),
+        ...(user?.email ? { customerEmail: user.email } : {}),
         customerName: name.trim(),
         whatsapp: normalizeWhatsapp(whatsapp),
         address: address.trim(),
@@ -346,6 +370,17 @@ export default function CartPage() {
       };
       const ref = await addDoc(collection(db, "orders"), order);
       void ref;
+      // Logado: guarda nome/WhatsApp/endereço/CEP desta compra na
+      // conta p/ a próxima vir preenchida. Se falhar, não trava o
+      // pedido — o pagamento segue normalmente.
+      if (user) {
+        void saveProfile({
+          name: name.trim(),
+          whatsapp: normalizeWhatsapp(whatsapp),
+          address: address.trim(),
+          ...(cepDigits ? { cep: cepDigits } : {}),
+        }).catch(() => {});
+      }
       clear();
 
       // Pagamento automático via InfinitePay (Checkout Integrado):
@@ -595,8 +630,24 @@ export default function CartPage() {
             );
           })()}
 
-          <h2>Finalizar compra — sem criar conta</h2>
+          <h2>
+            {user
+              ? "Finalizar compra"
+              : "Finalizar compra — sem criar conta"}
+          </h2>
           <p className="muted">
+            {user ? (
+              <>
+                Você está logado: seus dados salvos já vêm preenchidos
+                (pode mudar) e este pedido fica guardado na sua conta.{" "}
+              </>
+            ) : (
+              <>
+                Conta é opcional: se quiser guardar endereço e pedidos,{" "}
+                <Link href="/entrar?modo=criar">crie a sua grátis</Link> —
+                ou feche a compra sem conta, do mesmo jeito.{" "}
+              </>
+            )}
             Não pedimos CPF. Só nome, WhatsApp e endereço para entregar direto
             na sua casa.{" "}
             {allFreeShipping

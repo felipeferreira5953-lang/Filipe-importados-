@@ -90,9 +90,29 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   cancelado: "Cancelado",
 };
 
+/** Perfil da conta OPCIONAL do cliente, salvo em users/{uid}.
+ *  Cada cliente só lê/escreve o próprio documento (regras do
+ *  Firestore). O endereço salvo pré-preenche o checkout, sempre
+ *  editável. Sem conta, nada disto existe e a compra é igual. */
+export type CustomerProfile = {
+  name: string;
+  email?: string;
+  whatsapp?: string; // só números, com DDD
+  cep?: string; // só dígitos, 8
+  address?: string; // endereço completo de entrega
+  createdAt?: number;
+  updatedAt?: number;
+};
+
 export type Order = {
   id: string;
   code: string; // ex.: FI-1234 — código que o cliente usa em "Meus pedidos"
+  // Conta opcional: quando o cliente compra logado, o pedido guarda
+  // o uid (e o e-mail) para aparecer em "Minha conta > Meus
+  // pedidos". Pedido sem conta não tem estes campos e continua
+  // sendo consultado por WhatsApp + código, como sempre.
+  customerUid?: string;
+  customerEmail?: string;
   customerName: string;
   whatsapp: string; // só números, ex.: 5581999999999
   address: string;

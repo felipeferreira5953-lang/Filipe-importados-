@@ -404,3 +404,30 @@ label { font-weight: 600; display: grid; gap: 6px; }
   .admin-login { margin: 24px auto; padding: 20px 16px; }
   .admin-form-group { padding: 12px; }
 }
+
+/* Conta opcional do cliente: botão no topo, tela de entrar/criar
+   conta e Minha conta. Mesmo branco/azul da loja, leve e mobile. */
+.nav-account { display: inline-flex; align-items: center; gap: 10px; }
+.nav-signout { background: none; border: none; box-shadow: none; padding: 0; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.nav-signout:hover { transform: none; box-shadow: none; filter: none; color: var(--danger); }
+.auth-card { max-width: 440px; margin: 32px auto; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 8px 24px rgba(15, 31, 56, 0.10); padding: 28px 24px; }
+.auth-card h1 { margin: 0 0 8px; }
+.auth-card .form-grid { max-width: none; }
+.auth-card button[type="submit"] { width: 100%; }
+.google-button { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(15, 31, 56, 0.08); }
+.google-button:hover { background: var(--surface-alt); }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 0.85rem; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.auth-links { margin-top: 18px; text-align: center; }
+.auth-links p { margin: 8px 0; }
+.link-button { background: none; border: none; box-shadow: none; padding: 0; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.link-button:hover { transform: none; box-shadow: none; filter: none; }
+.form-error { color: var(--danger); margin: 0; }
+.form-success { color: var(--success); margin: 0; }
+.account-card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 2px 10px rgba(15, 31, 56, 0.06); padding: 20px; margin: 16px 0 24px; }
+.account-card h2 { margin: 0 0 8px; }
+@media (max-width: 640px) {
+  .auth-card { margin: 16px auto; padding: 20px 16px; }
+  .account-card { padding: 16px; }
+  .nav { gap: 10px; }
+}
