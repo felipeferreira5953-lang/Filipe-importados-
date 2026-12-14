@@ -3,10 +3,14 @@
 import { useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
-import { brl, normalizeWhatsapp } from "@/lib/format";
-import { ORDER_STATUS_LABELS, type Order } from "@/lib/types";
+import Link from "next/link";
+import { useAuth } from "@/lib/auth";
+import { normalizeWhatsapp } from "@/lib/format";
+import { OrderCard } from "@/lib/OrderCard";
+import type { Order } from "@/lib/types";
 
 export default function MyOrdersPage() {
+  const { user } = useAuth();
   const [whatsapp, setWhatsapp] = useState("");
   const [code, setCode] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
@@ -41,6 +45,13 @@ export default function MyOrdersPage() {
       <p className="muted">
         Digite o mesmo WhatsApp usado na compra e o código do pedido
         (ex.: FI-1234). Você vê só os seus pedidos, sem criar conta.
+        {user ? (
+          <>
+            {" "}
+            Você está logado: os pedidos da sua conta ficam em{" "}
+            <Link href="/minha-conta">Minha conta</Link>.
+          </>
+        ) : null}
       </p>
       <form className="form-grid" onSubmit={search}>
         <label>
@@ -68,67 +79,7 @@ export default function MyOrdersPage() {
         <p>Nenhum pedido encontrado com esse WhatsApp e código.</p>
       ) : null}
       {orders.map((o) => (
-        <article key={o.id} className="card" style={{ marginTop: 16 }}>
-          <div className="card-body">
-            <h2>
-              Pedido {o.code} — {ORDER_STATUS_LABELS[o.status]}
-            </h2>
-            <p>
-              Total: <span className="price">{brl(o.total)}</span>
-            </p>
-            {typeof o.freight === "number" ? (
-              <p className="muted">
-                Produtos: {brl(o.total - o.freight)} +{" "}
-                {o.freight === 0 ? (
-                  o.freightToConfirm ? (
-                    <>Frete a combinar — confirmado no WhatsApp após a compra</>
-                  ) : (
-                    <>Frete grátis</>
-                  )
-                ) : (
-                  <>
-                    Frete
-                    {o.freightService ? ` — ${o.freightService}` : ""}
-                    {o.freightRegion ? ` (${o.freightRegion})` : ""}:{" "}
-                    {brl(o.freight)}
-                    {o.freightToConfirm
-                      ? " + frete a combinar (confirmado no WhatsApp)"
-                      : ""}
-                  </>
-                )}
-              </p>
-            ) : null}
-            <ul>
-              {o.items.map((i, idx) => (
-                <li key={idx}>
-                  {i.quantity}x {i.name}
-                  {i.size ? ` (tamanho ${i.size})` : ""} —{" "}
-                  {brl(i.price * i.quantity)}
-                </li>
-              ))}
-            </ul>
-            <p className="muted">Entrega: {o.address}</p>
-            {o.trackingCode ? (
-              <p>
-                Rastreio: <strong>{o.trackingCode}</strong>{" "}
-                <a
-                  href={`https://www.melhorenvio.com.br/rastreio/${encodeURIComponent(
-                    o.trackingCode
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Rastrear pedido
-                </a>
-              </p>
-            ) : null}
-            <p className="muted">
-              {o.paidMarkedByCustomer
-                ? "Você já marcou que pagou. O lojista vai confirmar o pagamento."
-                : "Pagamento ainda não marcado. Veja as instruções na página do pedido."}
-            </p>
-          </div>
-        </article>
+        <OrderCard key={o.id} order={o} />
       ))}
     </div>
   );
