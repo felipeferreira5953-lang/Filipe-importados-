@@ -3,6 +3,7 @@ import Link from "next/link";
 import Script from "next/script";
 import "./globals.css";
 import { CartProvider, CartLink } from "@/lib/cart";
+import { AccountLink, AuthProvider } from "@/lib/auth";
 import { PushBell } from "@/lib/PushBell";
 import { STORE } from "@/lib/firebase";
 
@@ -84,6 +85,7 @@ gtag('js', new Date());
 gtag('config', 'G-9J6HKSS3HZ');`}
         </Script>
         <CartProvider>
+        <AuthProvider>
           <header className="header">
             <div className="header-inner">
               <Link className="brand" href="/">
@@ -135,6 +137,7 @@ gtag('config', 'G-9J6HKSS3HZ');`}
                   Meus pedidos
                 </Link>
                 <CartLink />
+                <AccountLink />
                 <PushBell />
               </nav>
             </div>
@@ -261,6 +264,7 @@ gtag('config', 'G-9J6HKSS3HZ');`}
               </div>
             </div>
           </footer>
+        </AuthProvider>
         </CartProvider>
       </body>
     </html>
