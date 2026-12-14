@@ -5,18 +5,29 @@ rules_version = '2';
 // Coleções:
 //   products — catálogo da loja (lido por todo mundo, escrito pelo lojista)
 //   orders   — pedidos (criados no checkout; consultados em "Meus pedidos"
-//              por WhatsApp + código do pedido; gerenciados pelo lojista)
+//              por WhatsApp + código do pedido; gerenciados pelo lojista;
+//              compra logada guarda customerUid e aparece em "Minha conta")
+//   users    — perfil da conta OPCIONAL do cliente (nome, WhatsApp,
+//              CEP e endereço salvo), um documento por cliente
 //
 // ATENÇÃO — MVP simples: estas regras permitem leitura pública dos
 // produtos e criação de pedidos sem login, que é o que a loja precisa
-// hoje (sem conta de cliente). A consulta de "Meus pedidos" filtra no
+// hoje (a conta do cliente é OPCIONAL). A consulta de "Meus pedidos" filtra no
 // aplicativo por WhatsApp + código, mas qualquer pessoa que saiba o
 // código e o WhatsApp consegue ver aquele pedido — é assim que o
 // Felipe pediu (WhatsApp + código, sem conta).
 //
+// A conta do cliente (users/{uid}) já nasce restrita: cada cliente
+// só lê/escreve o PRÓPRIO documento, e um pedido só pode nascer com
+// customerUid igual ao uid de quem está logado (ninguém vincula
+// pedido à conta de outro, nem troca o dono depois).
+//
 // TODO de segurança (quando a loja crescer): restringir a escrita de
 // products/orders ao lojista com Firebase Auth (ou Cloud Functions +
 // Admin SDK) e restringir a leitura de orders ao dono do pedido.
+// Hoje isso quebraria a área do lojista (sem Firebase Auth, protegida
+// pela senha do admin) e a consulta de pedido sem conta, por isso
+// products/orders seguem no nível MVP abaixo.
 // Não deixe dados sensíveis (CPF do cliente, etc.) nos pedidos —
 // o checkout desta loja NÃO pede CPF do cliente.
 
@@ -34,16 +45,32 @@ service cloud.firestore {
       // Leitura: usada pela página "Meus pedidos" (filtro por
       // whatsapp + code) e pela área do lojista.
       allow read: if true;
-      // Criação: qualquer visitante pode criar um pedido no checkout.
-      allow create: if true;
+      // Criação: qualquer visitante pode criar um pedido no checkout
+      // (sem conta). Se o pedido trouxer customerUid (compra logada),
+      // ele tem que ser o uid de quem está logado — ninguém vincula
+      // pedido à conta de outra pessoa.
+      allow create: if !('customerUid' in request.resource.data)
+        || (request.auth != null
+            && request.resource.data.customerUid == request.auth.uid);
       // Atualização: cliente marca "Já paguei" e lojista confirma
-      // o pagamento / muda o status.
-      allow update: if true;
+      // o pagamento / muda o status. O dono do pedido (customerUid)
+      // nunca muda depois de criado.
+      allow update: if request.resource.data.get('customerUid', null)
+        == resource.data.get('customerUid', null);
       // Exclusão: só o lojista apaga pedidos, pelo botão
       // "Excluir pedido" da área do lojista. Sem Firebase Auth
       // nesta versão (MVP), a proteção é a senha do admin na
       // interface — endurecer com Firebase Auth depois.
       allow delete: if true;
+    }
+
+    match /users/{uid} {
+      // Perfil da conta opcional do cliente: SÓ o próprio cliente
+      // (logado com esse uid) lê, cria, edita ou apaga o documento
+      // dele. Ninguém vê dados/endereço de outro cliente, e isto
+      // não dá acesso nenhum a produtos, pedidos alheios ou admin.
+      allow read, create, update, delete:
+        if request.auth != null && request.auth.uid == uid;
     }
 
     match /settings/{docId} {
