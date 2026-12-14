@@ -62,6 +62,8 @@ const DEFAULT_CATEGORIES = [
   "Smartwatch",
   "Caixas de Som",
   "Acessórios",
+  "Casa e Utilidades",
+  "Beleza e Cuidados",
 ];
 
 // Carrossel de banners estilo Shopee, logo abaixo do hero: passa
@@ -475,10 +477,16 @@ export default function HomePage() {
   ]);
 
   const categories = useMemo(() => {
-    const all = ["todas", ...DEFAULT_CATEGORIES, ...storedCategories];
-    for (const c of new Set(seen.map((p) => p.category))) {
-      if (!all.includes(c)) all.push(c);
-    }
+    // Sem duplicar: a lista do banco repete as categorias fixas
+    // acima, então cada nome entra uma vez só, na ordem.
+    const all: string[] = [];
+    const add = (c: string) => {
+      if (c && !all.includes(c)) all.push(c);
+    };
+    add("todas");
+    DEFAULT_CATEGORIES.forEach(add);
+    storedCategories.forEach(add);
+    for (const c of new Set(seen.map((p) => p.category))) add(c);
     return all;
   }, [seen, storedCategories]);
 
