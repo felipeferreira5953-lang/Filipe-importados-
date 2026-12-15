@@ -1,5 +1,11 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /entrar
+Disallow: /minha-conta
+Disallow: /carrinho
+Disallow: /meus-pedidos
+Disallow: /pedido/
+Disallow: /api/
 
-Sitemap: https://filipe-importados.vercel.app/sitemap.xml
+Sitemap: https://filipeimportados.vercel.app/sitemap.xml
