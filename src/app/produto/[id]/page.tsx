@@ -1,338 +1,99 @@
-"use client";
+import type { Metadata } from "next";
+import ProductClient from "./ProductClient";
+import {
+  SITE_NAME,
+  SITE_URL,
+  fetchProductSeo,
+  fetchReviewStatsSeo,
+  productDescription,
+} from "@/lib/seo";
 
-import { useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
-import { doc, getDoc } from "firebase/firestore";
-import { getDb, isFirebaseConfigured } from "@/lib/firebase";
-import { useCart } from "@/lib/cart";
-import { brl } from "@/lib/format";
-import type { Product, Review } from "@/lib/types";
-import { averageOf, loadReviews, submitReview } from "@/lib/reviews";
-import { Stars } from "@/lib/Stars";
+export const revalidate = 3600;
 
-// Página do produto: foto, preço, avaliações e formulário p/
-// o cliente avaliar. A avaliação com WhatsApp de um pedido pago
-// ganha o selo "Compra verificada".
-export default function ProductPage() {
-  const params = useParams();
-  const id = String(params.id || "");
-  const router = useRouter();
-  const { add, items } = useCart();
+type Props = { params: { id: string } };
 
-  const [product, setProduct] = useState<Product | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [added, setAdded] = useState(false);
-  const [selectedSize, setSelectedSize] = useState("");
-  const goToCartTimer = useRef<number | null>(null);
-
-  const [name, setName] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [sending, setSending] = useState(false);
-  const [formMsg, setFormMsg] = useState("");
-
-  useEffect(() => {
-    return () => {
-      if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const product = await fetchProductSeo(params.id);
+  if (!product) {
+    return {
+      title: `Produto | ${SITE_NAME}`,
+      alternates: { canonical: `/produto/${params.id}` },
     };
-  }, []);
-
-  useEffect(() => {
-    async function load() {
-      const db = getDb();
-      if (!db || !isFirebaseConfigured()) {
-        setLoading(false);
-        return;
-      }
-      try {
-        const snap = await getDoc(doc(db, "products", id));
-        if (!snap.exists()) {
-          setNotFound(true);
-        } else {
-          setProduct({ id: snap.id, ...(snap.data() as Omit<Product, "id">) });
-          setReviews(await loadReviews(db, id));
-        }
-      } catch {
-        setNotFound(true);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [id]);
-
-  function handleAdd() {
-    if (!product) return;
-    // Produto com tamanhos (ex.: sapato): só adiciona depois que o
-    // cliente escolhe o tamanho.
-    const sizes = product.sizes ?? [];
-    if (sizes.length > 0 && !selectedSize) return;
-    const inCartTotal = items
-      .filter((i) => i.product.id === product.id)
-      .reduce((s, i) => s + i.quantity, 0);
-    if (inCartTotal >= product.stock) return;
-    add(product, selectedSize || undefined);
-    setAdded(true);
-    if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
-    goToCartTimer.current = window.setTimeout(() => {
-      router.push("/carrinho");
-    }, 650);
   }
+  const title = `${product.name} | ${SITE_NAME}`;
+  const description = productDescription(product);
+  const url = `${SITE_URL}/produto/${product.id}`;
+  const images = product.photoUrl
+    ? [{ url: product.photoUrl, alt: product.name }]
+    : [{ url: "/icons/icon-512.png", alt: SITE_NAME }];
+  return {
+    title,
+    description,
+    alternates: { canonical: `/produto/${product.id}` },
+    openGraph: {
+      title,
+      description,
+      url,
+      siteName: SITE_NAME,
+      locale: "pt_BR",
+      type: "website",
+      images,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: images.map((i) => i.url),
+    },
+  };
+}
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setFormMsg("");
-    setSending(true);
-    const res = await submitReview({
-      productId: id,
-      name,
-      whatsapp: whatsapp || undefined,
-      rating,
-      comment,
-    });
-    setSending(false);
-    if (!res.ok) {
-      setFormMsg(res.error || "Não foi possível enviar a avaliação.");
-      return;
-    }
-    setFormMsg(
-      res.verified
-        ? "Avaliação enviada! Obrigado — marcada como compra verificada ✓"
-        : "Avaliação enviada! Obrigado."
-    );
-    setComment("");
-    const db = getDb();
-    if (db) setReviews(await loadReviews(db, id));
+export default async function ProductPage({ params }: Props) {
+  const product = await fetchProductSeo(params.id);
+  let jsonLd: Record<string, unknown> | null = null;
+  if (product) {
+    const { avg, count } = await fetchReviewStatsSeo(product.id);
+    jsonLd = {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: product.name,
+      description: productDescription(product),
+      ...(product.photoUrl ? { image: [product.photoUrl] } : {}),
+      ...(product.category ? { category: product.category } : {}),
+      sku: product.id,
+      brand: { "@type": "Brand", name: SITE_NAME },
+      offers: {
+        "@type": "Offer",
+        url: `${SITE_URL}/produto/${product.id}`,
+        priceCurrency: "BRL",
+        price: product.price.toFixed(2),
+        availability:
+          product.stock > 0
+            ? "https://schema.org/InStock"
+            : "https://schema.org/OutOfStock",
+        seller: { "@type": "Organization", name: SITE_NAME },
+      },
+      // Só com avaliações reais de clientes — nunca inventar.
+      ...(count > 0
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: Number(avg.toFixed(1)),
+              reviewCount: count,
+            },
+          }
+        : {}),
+    };
   }
-
-  // Carregando: esqueleto no mesmo formato da página, p/ nada pular
-  // de lugar quando o produto chegar — a transição fica suave.
-  if (loading) {
-    return (
-      <div className="page-enter">
-        <p>
-          <Link href="/">← Voltar para a loja</Link>
-        </p>
-        <div className="product-detail" aria-hidden="true">
-          <div className="skeleton skeleton-photo" />
-          <div className="product-detail-info">
-            <div className="skeleton skeleton-line skeleton-line-short" />
-            <div className="skeleton skeleton-line skeleton-line-title" />
-            <div className="skeleton skeleton-line" />
-            <div className="skeleton skeleton-line skeleton-line-short" />
-            <div className="skeleton skeleton-line skeleton-line-price" />
-            <div className="skeleton skeleton-line skeleton-line-button" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-  if (notFound || !product) {
-    return (
-      <div className="notice">
-        <strong>Produto não encontrado.</strong>
-        <p>
-          <Link href="/">Voltar para a loja</Link>
-        </p>
-      </div>
-    );
-  }
-
-  const { avg, count } = averageOf(reviews);
-
   return (
-    <div className="page-enter">
-      <p>
-        <Link href="/">← Voltar para a loja</Link>
-      </p>
-      <div className="product-detail fade-in" key={product.id}>
-        {product.photoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            className="product-detail-photo"
-            src={product.photoUrl}
-            alt={product.name}
-          />
-        ) : (
-          <div className="product-photo-placeholder">Sem foto</div>
-        )}
-        <div className="product-detail-info">
-          <span className="badge">{product.category}</span>{" "}
-          {product.subcategory ? (
-            <span className="badge">{product.subcategory}</span>
-          ) : null}{" "}
-          {product.origin === "Paraguai" ? (
-            <span className="badge">🇵🇾 Importado do Paraguai</span>
-          ) : null}{" "}
-          {product.freeShipping ? (
-            <span className="badge badge-free">Frete grátis</span>
-          ) : null}{" "}
-          {product.freightToConfirm ? (
-            <span className="badge">Frete a combinar</span>
-          ) : null}
-          <h1 style={{ margin: "8px 0", fontSize: "1.4rem" }}>
-            {product.name}
-          </h1>
-          {count > 0 ? (
-            <p style={{ margin: "4px 0" }}>
-              <Stars value={avg} count={count} />
-            </p>
-          ) : (
-            <p className="muted" style={{ margin: "4px 0" }}>
-              Sem avaliações ainda — seja o primeiro a avaliar!
-            </p>
-          )}
-          {product.description ? (
-            <p className="muted">{product.description}</p>
-          ) : null}
-          <p className="price product-price">{brl(product.price)}</p>
-          <p className="muted">
-            {product.stock > 0 ? `Estoque: ${product.stock}` : "Esgotado"}
-          </p>
-          {product.sizes && product.sizes.length > 0 ? (
-            <div>
-              <p style={{ margin: "8px 0 6px", fontWeight: 600 }}>
-                Tamanho
-              </p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {product.sizes.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setSelectedSize(s)}
-                    className={
-                      selectedSize === s ? "pill pill-active" : "pill"
-                    }
-                    aria-pressed={selectedSize === s}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-              {!selectedSize ? (
-                <p className="muted" style={{ margin: "6px 0 0" }}>
-                  Escolha o tamanho para adicionar ao carrinho.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          <button
-            className={added ? "add-button added" : "add-button"}
-            disabled={
-              product.stock <= 0 ||
-              (product.sizes !== undefined &&
-                product.sizes.length > 0 &&
-                !selectedSize)
-            }
-            onClick={handleAdd}
-          >
-            {added
-              ? "Adicionado ✓"
-              : product.sizes !== undefined &&
-                  product.sizes.length > 0 &&
-                  !selectedSize
-                ? "Escolha o tamanho"
-                : "Adicionar ao carrinho"}
-          </button>
-          <p className="muted">
-            Prazo de entrega: confirmamos no seu WhatsApp após a compra.
-          </p>
-        </div>
-      </div>
-
-      <section className="reviews">
-        <h2>
-          Avaliações {count > 0 ? `(${count})` : ""}
-        </h2>
-        {reviews.length === 0 ? (
-          <p className="muted">
-            Nenhuma avaliação ainda. Comprou este produto? Conte o que
-            achou — sua opinião ajuda outros clientes.
-          </p>
-        ) : (
-          <ul className="review-list">
-            {reviews.map((r) => (
-              <li key={r.id} className="review-item">
-                <p className="review-head">
-                  <strong>{r.name}</strong>{" "}
-                  <Stars value={r.rating} size="0.9rem" />
-                  {r.verified ? (
-                    <span className="badge badge-verified">
-                      Compra verificada ✓
-                    </span>
-                  ) : null}
-                </p>
-                <p className="review-comment">{r.comment}</p>
-                <p className="muted review-date">
-                  {new Date(r.createdAt).toLocaleDateString("pt-BR")}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <h3>Deixe sua avaliação</h3>
-        <form className="form-grid review-form" onSubmit={handleSubmit}>
-          <label>
-            Seu nome
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={50}
-              placeholder="Ex.: Maria"
-            />
-          </label>
-          <label>
-            WhatsApp da compra (opcional)
-            <input
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              inputMode="tel"
-              placeholder="Só p/ confirmar que você comprou"
-            />
-          </label>
-          <label>
-            Sua nota
-            <span className="star-picker" role="radiogroup" aria-label="Nota">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={
-                    n <= rating ? "star-picked" : "star-unpicked"
-                  }
-                  aria-label={`${n} ${n === 1 ? "estrela" : "estrelas"}`}
-                  aria-checked={n === rating}
-                  role="radio"
-                  onClick={() => setRating(n)}
-                >
-                  ★
-                </button>
-              ))}
-            </span>
-          </label>
-          <label>
-            Seu comentário
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              required
-              maxLength={500}
-              rows={3}
-              placeholder="O que você achou do produto?"
-            />
-          </label>
-          <button type="submit" disabled={sending}>
-            {sending ? "Enviando..." : "Enviar avaliação"}
-          </button>
-          {formMsg ? <p className="muted">{formMsg}</p> : null}
-        </form>
-      </section>
-    </div>
+    <>
+      {jsonLd ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      ) : null}
+      <ProductClient />
+    </>
   );
 }

@@ -1,26 +1,34 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL, fetchProductsSeo } from "@/lib/seo";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const base = "https://filipe-importados.vercel.app";
-  const lastModified = new Date("2026-12-06");
+// Sitemap dinâmico: home, FAQ e produtos vendendo (estoque > 0)
+// lidos do Firestore, renovado a cada hora. Sem rota de categoria
+// na loja (o filtro é na própria home), então categorias não entram.
+export const revalidate = 3600;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const products = await fetchProductsSeo();
+  const now = new Date();
   return [
     {
-      url: `${base}/`,
-      lastModified,
-      changeFrequency: "weekly",
+      url: `${SITE_URL}/`,
+      lastModified: now,
+      changeFrequency: "daily",
       priority: 1,
     },
     {
-      url: `${base}/carrinho`,
-      lastModified,
+      url: `${SITE_URL}/perguntas-frequentes`,
+      lastModified: now,
       changeFrequency: "monthly",
-      priority: 0.5,
+      priority: 0.6,
     },
-    {
-      url: `${base}/meus-pedidos`,
-      lastModified,
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
+    ...products
+      .filter((p) => p.stock > 0)
+      .map((p) => ({
+        url: `${SITE_URL}/produto/${p.id}`,
+        lastModified: p.createdAt ? new Date(p.createdAt) : now,
+        changeFrequency: "weekly" as const,
+        priority: 0.8,
+      })),
   ];
 }
