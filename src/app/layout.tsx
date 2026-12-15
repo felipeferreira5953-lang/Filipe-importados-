@@ -10,7 +10,7 @@ import { STORE } from "@/lib/firebase";
 export const metadata: Metadata = {
   title: "Filipe Importados | Produtos importados com frete calculado pelo CEP",
   description:
-    "Loja de produtos importados. Frete calculado pelo seu CEP, pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+    "Perfumes, eletrônicos, calçados e achados importados com preço justo. Pague com Pix aprovado na hora ou cartão em até 12x. Frete calculado pelo seu CEP.",
   keywords: [
     "Filipe Importados",
     "produtos importados",
@@ -21,15 +21,15 @@ export const metadata: Metadata = {
   verification: {
     google: "laFb06G8_-N6-DROWVe5obwoszBXbU0psA1K43wgLec",
   },
-  metadataBase: new URL("https://filipe-importados.vercel.app"),
+  metadataBase: new URL("https://filipeimportados.vercel.app"),
   alternates: {
     canonical: "/",
   },
   openGraph: {
     title: "Filipe Importados | Produtos importados com frete calculado pelo CEP",
     description:
-      "Loja de produtos importados. Frete calculado pelo seu CEP, pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
-    url: "https://filipe-importados.vercel.app",
+      "Perfumes, eletrônicos, calçados e achados importados com preço justo. Pague com Pix aprovado na hora ou cartão em até 12x. Frete calculado pelo seu CEP.",
+    url: "https://filipeimportados.vercel.app",
     siteName: "Filipe Importados",
     locale: "pt_BR",
     type: "website",
@@ -43,10 +43,10 @@ export const metadata: Metadata = {
     ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "Filipe Importados | Produtos importados com frete calculado pelo CEP",
     description:
-      "Loja de produtos importados. Frete calculado pelo seu CEP, pague com Pix, receba em casa e faça seu pedido pelo WhatsApp.",
+      "Perfumes, eletrônicos, calçados e achados importados com preço justo. Pague com Pix aprovado na hora ou cartão em até 12x. Frete calculado pelo seu CEP.",
     images: ["/icons/icon-512.png"],
   },
   manifest: "/manifest.webmanifest",
@@ -219,6 +219,11 @@ gtag('config', 'G-9J6HKSS3HZ');`}
                   >
                     Quer uma loja assim pra você?
                   </a>
+                </p>
+                <p>
+                  <Link href="/perguntas-frequentes">
+                    Perguntas frequentes
+                  </Link>
                 </p>
                 <p>
                   <a
