@@ -68,6 +68,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; box-shado
 button.secondary { background: var(--surface-alt); color: var(--accent); border: 1px solid var(--border); }
 button.danger { background: var(--danger); }
 .container { max-width: 1020px; margin: 0 auto; padding: 0 16px 48px; }
+/* Aviso temporário semana do Natal 2026 — remover após 25/12. */
+.aviso-natal { max-width: 1020px; margin: 12px auto 0; padding: 10px 16px; background: #fff7e0; border: 1px solid #f0d48a; border-radius: 12px; color: #6b4e00; font-weight: 600; text-align: center; font-size: 0.95rem; }
+@media (max-width: 1060px) { .aviso-natal { margin-left: 16px; margin-right: 16px; } }
 .header {
   position: sticky; top: 0; z-index: 10;
   background: var(--surface);

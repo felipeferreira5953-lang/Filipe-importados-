@@ -142,6 +142,10 @@ gtag('config', 'G-9J6HKSS3HZ');`}
               </nav>
             </div>
           </header>
+          <div className="aviso-natal" role="note">
+            🎄 Pedidos da semana do Natal podem não chegar até 25/12. O
+            prazo é confirmado no WhatsApp depois do pagamento.
+          </div>
           <main className="container">{children}</main>
           <footer className="footer">
             <div className="footer-inner">
