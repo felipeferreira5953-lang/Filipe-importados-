@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "firebase": "^11.1.0",
+    "firebase-admin": "^13.10.0",
     "next": "^14.2.35",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
@@ -22,7 +23,8 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "next lint",
-    "start": "next start"
+    "start": "next start",
+    "test": "tsc src/lib/checkoutCore.ts src/lib/publicProduct.ts src/lib/format.ts src/lib/pix.ts src/lib/firebaseAdminEnv.ts --outDir .test-build --module commonjs --target es2022 --moduleResolution node10 --skipLibCheck && node test/checkout.test.mjs && node test/firebaseAdminEnv.test.mjs"
   },
   "version": "1.0.0"
 }
