@@ -257,6 +257,9 @@ Preencha no `.env.local`:
 | `INFINITE_PAY_HANDLE` | InfiniteTag do lojista sem o `$` (pagamento automático; servidor) |
 | `INFINITE_PAY_API_KEY` | Chave do Checkout Integrado da InfinitePay, começa com `inchk_` (servidor, Secret) |
 | `MELHOR_ENVIO_TOKEN` | Token de produção do Melhor Envio para cotar o frete real dos Correios (opcional; servidor, Secret — sem ele, o frete é o da tabela) |
+| `LOJINHAS_ADMIN_SECRET` | Secret compartilhado com o Worker das lojinhas (mesmo valor do `ADMIN_SHARED_SECRET` do Worker); sem ele, pagamento de lojinha confirmado NÃO é liberado no Worker (servidor, Secret) |
+| `LOJINHAS_API_URL` | Base do Worker das lojinhas no servidor (opcional; padrão `https://lojinhas-filipeimportados.felipeferreira5953.workers.dev`) |
+| `NEXT_PUBLIC_LOJINHAS_API_URL` | Base pública do Worker das lojinhas no navegador/painel do lojista (opcional; mesmo padrão acima) |
 | `ADMIN_PASSWORD` | Senha da área do lojista (escolha uma senha forte) |
 
 > **Nunca** commite o `.env.local` nem cole senhas/chaves em mensagens ou
@@ -379,6 +382,3 @@ src/
     infinitepay.ts        # Checkout Integrado (só servidor)
 firestore.rules  .env.example  TODO_MERCADO_PAGO.md
 ```
-
-## Transições suaves (2026-12-08)
-Todas as páginas entram com fade suave, os cartões da vitrine aparecem em cascata e a grade mostra um esqueleto enquanto carrega, para a navegação não parecer um bug.
