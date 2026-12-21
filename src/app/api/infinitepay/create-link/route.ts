@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { updateDoc, doc } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import {
   createCheckoutLink,
   findOrderByCode,
@@ -35,10 +34,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }
@@ -126,7 +125,7 @@ export async function POST(req: Request) {
         : {}),
     });
 
-    await updateDoc(doc(db, "orders", id), {
+    await db.update("orders", id, {
       paymentProvider: "infinitepay",
       infinitepayUrl: url,
     });
