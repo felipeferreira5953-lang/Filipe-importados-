@@ -11,6 +11,7 @@ import type { Product, Review } from "@/lib/types";
 import { averageOf, loadReviews, submitReview } from "@/lib/reviews";
 import { Stars } from "@/lib/Stars";
 import { fetchLojinhaProduct, sellerNameOf } from "@/lib/lojinhas";
+import { toPublicProduct } from "@/lib/publicProduct";
 
 // Página do produto: foto, preço, avaliações e formulário p/
 // o cliente avaliar. A avaliação com WhatsApp de um pedido pago
@@ -68,10 +69,15 @@ export default function ProductClient() {
       }
       try {
         const snap = await getDoc(doc(db, "products", id));
-        if (!snap.exists()) {
+        // Whitelist pública: dados do fornecedor não vão p/ a tela
+        // nem p/ o carrinho.
+        const publicProduct = snap.exists()
+          ? toPublicProduct(snap.data(), snap.id)
+          : null;
+        if (!publicProduct) {
           setNotFound(true);
         } else {
-          setProduct({ id: snap.id, ...(snap.data() as Omit<Product, "id">) });
+          setProduct(publicProduct);
           setReviews(await loadReviews(db, id));
         }
       } catch {
