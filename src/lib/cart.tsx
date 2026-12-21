@@ -10,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import type { CartItem, Product } from "./types";
+import { sellerKeyOf, sellerNameOf } from "./lojinhas";
 
 type CartContextValue = {
   items: CartItem[];
@@ -18,7 +19,12 @@ type CartContextValue = {
   // `size` é o tamanho escolhido (quando o produto tem opções). O
   // mesmo produto com tamanhos diferentes são linhas separadas no
   // carrinho; sem tamanho, o comportamento é o de sempre.
-  add: (product: Product, size?: string) => void;
+  // Devolve true se entrou no carrinho. Um lojista por pedido:
+  // misturar Felipe x lojinha (ou duas lojinhas) é bloqueado, sem
+  // apagar o carrinho, e o aviso fica em `notice` (visível na tela).
+  add: (product: Product, size?: string) => boolean;
+  notice: string | null;
+  clearNotice: () => void;
   remove: (productId: string, size?: string) => void;
   setQty: (productId: string, quantity: number, size?: string) => void;
   clear: () => void;
@@ -29,6 +35,7 @@ const STORAGE_KEY = "filipe-importados-cart-v1";
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -45,7 +52,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch {
       // sem armazenamento
     }
-  }, [items]);
+  }, [items, notice]);
 
   const value = useMemo<CartContextValue>(() => {
     const count = items.reduce((sum, i) => sum + i.quantity, 0);
@@ -57,14 +64,34 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       count,
       total,
-      add: (product, size) =>
+      notice,
+      clearNotice: () => setNotice(null),
+      add: (product, size) => {
+        // Um lojista por pedido: o carrinho inteiro é de um lojista
+        // só (Felipe ou uma lojinha). Produto de outro lojista NÃO
+        // entra e o carrinho atual fica intacto — o cliente finaliza
+        // esse pedido ou esvazia o carrinho p/ comprar do outro.
+        const other = items.find(
+          (i) => sellerKeyOf(i.product) !== sellerKeyOf(product)
+        );
+        if (other) {
+          setNotice(
+            `Um lojista por pedido: seu carrinho já tem produtos de ${sellerNameOf(
+              other.product
+            )}. Para comprar de ${sellerNameOf(
+              product
+            )}, finalize esse pedido ou esvazie o carrinho antes. Nada foi apagado.`
+          );
+          return false;
+        }
+        // O estoque é um só por produto: soma todas as linhas dele
+        // (todos os tamanhos) antes de deixar adicionar mais um.
+        const totalQty = items
+          .filter((i) => i.product.id === product.id)
+          .reduce((s, i) => s + i.quantity, 0);
+        if (totalQty + 1 > product.stock) return false;
+        setNotice(null);
         setItems((prev) => {
-          // O estoque é um só por produto: soma todas as linhas dele
-          // (todos os tamanhos) antes de deixar adicionar mais um.
-          const totalQty = prev
-            .filter((i) => i.product.id === product.id)
-            .reduce((s, i) => s + i.quantity, 0);
-          if (totalQty + 1 > product.stock) return prev;
           const found = prev.find(
             (i) => i.product.id === product.id && i.size === size
           );
@@ -77,7 +104,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
             ...prev,
             { product, quantity: 1, ...(size ? { size } : {}) },
           ];
-        }),
+        });
+        return true;
+      },
       remove: (productId, size) =>
         setItems((prev) =>
           prev.filter(
@@ -108,7 +137,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
   }, [items]);
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  return (
+    <CartContext.Provider value={value}>
+      {children}
+      {notice ? (
+        <div className="cart-notice" role="alert">
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="cart-notice-close"
+            aria-label="Fechar aviso"
+            onClick={() => setNotice(null)}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+    </CartContext.Provider>
+  );
 }
 
 export function useCart(): CartContextValue {

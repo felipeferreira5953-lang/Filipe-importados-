@@ -57,6 +57,13 @@ export type Product = {
   // Produtos do Paraguai (frete grátis) não precisam preencher.
   // Peso em kg; dimensões em cm. Opcional — sem eles, o frete cai
   // na tabela por região do lojista.
+  // Lojinha parceira (marketplace): produto vindo do Worker/D1 das
+  // lojinhas, não do Firestore do Felipe. O id vem prefixado
+  // ("lj:<uuid>") p/ nunca colidir com um id do Firestore. Produto
+  // sem sellerId é do próprio Felipe (Filipe Importados).
+  sellerId?: string;
+  sellerName?: string;
+  sellerSlug?: string;
   weightKg?: number;
   lengthCm?: number;
   widthCm?: number;
@@ -195,4 +202,56 @@ export type FreightQuoteOption = {
   name: string; // ex.: "Correios PAC"
   price: number; // em reais
   deliveryTime?: number; // prazo em dias úteis
+};
+
+/** Produto como vem da API pública do Worker das lojinhas
+ *  (GET /api/public/products). É mapeado para `Product` (com id
+ *  "lj:<uuid>") em src/lib/lojinhas.ts. */
+export type LojinhaApiProduct = {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  sellerSlug?: string;
+  name: string;
+  price: number; // em reais
+  category: string;
+  subcategory?: string;
+  origin?: string;
+  stock: number;
+  photoUrl?: string;
+  description?: string;
+  size?: ProductSize;
+  freeShipping?: boolean;
+  freightToConfirm?: boolean;
+  sizes?: string[];
+  createdAt?: number | string;
+};
+
+export type LojinhaOrderItem = {
+  productId?: string;
+  name?: string;
+  price?: number;
+  quantity: number;
+  size?: string;
+};
+
+/** Pedido de lojinha, guardado no Worker/D1 (não no Firestore).
+ *  O código começa com "LJ-". Campos opcionais porque a loja só
+ *  depende de code/sellerName/total/freight/freightToConfirm; o
+ *  resto é exibido quando o Worker manda. */
+export type LojinhaOrder = {
+  id?: string;
+  code: string;
+  sellerId?: string;
+  sellerName?: string;
+  sellerSlug?: string;
+  status?: OrderStatus | string;
+  items?: LojinhaOrderItem[];
+  subtotal?: number;
+  freight?: number;
+  freightToConfirm?: boolean;
+  freightRegion?: FreightRegion | string;
+  total: number;
+  customerName?: string;
+  createdAt?: number | string;
 };
