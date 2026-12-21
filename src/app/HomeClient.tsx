@@ -8,6 +8,12 @@ import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { loadCategories } from "@/lib/categories";
 import { brl } from "@/lib/format";
 import type { Product } from "@/lib/types";
+import {
+  LOJINHAS_PANEL_URL,
+  fetchLojinhaProducts,
+  isLojinhaProduct,
+  sellerNameOf,
+} from "@/lib/lojinhas";
 
 // Vitrine paginada: 5 produtos por vez, do mais novo ao mais antigo,
 // em qualquer categoria (inclusive "Todas"). Cada visita gasta poucas
@@ -300,6 +306,18 @@ function freightLabel(p: Product): string {
   return "Frete pelo CEP";
 }
 
+// Avatar do lojista no card: Felipe continua "FI"; lojinha usa as
+// iniciais do nome dela.
+function sellerInitials(p: Product): string {
+  if (!isLojinhaProduct(p)) return "FI";
+  const words = sellerNameOf(p).trim().split(/\s+/).filter(Boolean);
+  const initials = words
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+  return initials || "LJ";
+}
+
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -321,6 +339,10 @@ export default function HomePage() {
   // Categorias guardadas no banco ("settings/categories"): a vitrine
   // mostra todas desde a abertura, sem esperar o catálogo carregar.
   const [storedCategories, setStoredCategories] = useState<string[]>([]);
+  // Produtos das lojinhas parceiras (Worker/D1), misturados na mesma
+  // grade. Se a API falhar, fica [] e a vitrine segue só com os
+  // produtos do Felipe — nunca esconde o Firebase.
+  const [lojinhaProducts, setLojinhaProducts] = useState<Product[]>([]);
   useEffect(() => {
     const db = getDb();
     if (!db) return;
@@ -335,6 +357,19 @@ export default function HomePage() {
       return fresh.length ? [...prev, ...fresh] : prev;
     });
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetchLojinhaProducts()
+      .then((items) => {
+        if (cancelled || items.length === 0) return;
+        setLojinhaProducts(items);
+        addSeen(items);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [addSeen]);
   // Refs espelham o estado p/ as funções de carregar (que são
   // estáveis) sempre enxergarem o valor atual.
   const lastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -456,7 +491,8 @@ export default function HomePage() {
   const filtering =
     search.trim() !== "" || category !== "todas" || subcategory !== "todas";
 
-  const filtered = products.filter((p) => {
+  // Mesmo filtro (busca/categoria/subcategoria) p/ Felipe e lojinhas.
+  const matchesFilter = (p: Product) => {
     const okCategory = category === "todas" || p.category === category;
     // Sem subcategoria, o produto vale como Unissex: aparece em
     // todos os filtros de subcategoria da categoria dele.
@@ -469,9 +505,16 @@ export default function HomePage() {
     const okSearch =
       !q ||
       p.name.toLowerCase().includes(q) ||
-      (p.description || "").toLowerCase().includes(q);
+      (p.description || "").toLowerCase().includes(q) ||
+      sellerNameOf(p).toLowerCase().includes(q);
     return okCategory && okSubcategory && okSearch;
-  });
+  };
+  const filtered = products.filter(matchesFilter);
+  // Grade final: Felipe + lojinhas juntos, do mais novo ao mais
+  // antigo. A paginação ("Ver mais") continua sendo só do Firebase;
+  // os produtos das lojinhas já vêm todos de uma vez da API.
+  const displayed = [...filtered, ...lojinhaProducts.filter(matchesFilter)]
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 
   // A busca precisa enxergar o catálogo inteiro: carrega o restante
   // da categoria. Sem busca, o filtro de subcategoria só usa o que
@@ -593,8 +636,8 @@ export default function HomePage() {
       )}
 
       {/* Banner marketplace igual protótipo (primeiro banner visível) */}
-      <section className="banner-market" aria-label="Marketplace Filipe Importados — novidades em breve">
-        <small>NOVIDADES EM BREVE</small>
+      <section className="banner-market" aria-label="Marketplace Filipe Importados — lojinhas abertas">
+        <small>LOJINHAS ABERTAS</small>
         <h1>
           Marketplace
           <br />
@@ -635,7 +678,7 @@ export default function HomePage() {
         </p>
       )}
 
-      {!loading && products.length === 0 && (
+      {!loading && products.length === 0 && lojinhaProducts.length === 0 && (
         <div className="notice">
           <strong>Catálogo vazio por enquanto.</strong>
           <p>
@@ -645,14 +688,16 @@ export default function HomePage() {
         </div>
       )}
 
-      {!loading && products.length > 0 && filtered.length === 0 && (
+      {!loading &&
+        (products.length > 0 || lojinhaProducts.length > 0) &&
+        displayed.length === 0 && (
         <div className="notice">
           <strong>Nenhum produto encontrado nesse filtro.</strong>
           <p>Troque a categoria ou limpe a busca para ver tudo de novo.</p>
         </div>
       )}
 
-      {loading && products.length === 0 ? (
+      {loading && products.length === 0 && lojinhaProducts.length === 0 ? (
         <div className="grid" aria-hidden="true">
           {Array.from({ length: PAGE_SIZE }).map((_, i) => (
             <div key={i} className="card skeleton-card">
@@ -666,7 +711,7 @@ export default function HomePage() {
         </div>
       ) : (
         <div className="grid">
-          {filtered.map((p, i) => (
+          {displayed.map((p, i) => (
             <article
               key={p.id}
               className="card product-card"
@@ -707,10 +752,14 @@ export default function HomePage() {
                 <p className="price product-price">{brl(p.price)}</p>
                 <p className="product-seller">
                   <span className="product-seller-avatar" aria-hidden="true">
-                    FI
+                    {sellerInitials(p)}
                   </span>
-                  <span className="product-seller-name">Filipe Importados</span>
-                  <span className="product-seller-check" aria-hidden="true">
+                  <span className="product-seller-name">{sellerNameOf(p)}</span>
+                  <span
+                    className="product-seller-check"
+                    aria-label="Lojista verificado"
+                    title="Lojista verificado"
+                  >
                     ✓
                   </span>
                 </p>
@@ -739,30 +788,45 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Lojinhas em breve: espaços de exemplo, sem cadastro aberto */}
+      {/* Lojinhas abertas: cadastro de lojista no painel do Worker */}
       <h2 className="section-title" id="lojinhas">
-        Lojinhas em breve
+        Lojinhas
       </h2>
+      <p className="muted" style={{ marginTop: -6 }}>
+        Venda na Filipe Importados com sua própria lojinha: seus produtos
+        aparecem aqui na vitrine, junto com os da loja.
+      </p>
+      <p>
+        <a
+          className="lojinhas-cta"
+          href={LOJINHAS_PANEL_URL}
+          aria-label="Quero vender aqui — abrir o painel do lojista"
+        >
+          Quero vender aqui ›
+        </a>
+      </p>
       <div className="lojinhas">
         <div className="shop-card">
-          <b>Sua lojinha aqui</b>
-          <p>Link próprio + painel do lojista</p>
-          <p className="shop-strong">Comissão por venda</p>
+          <b>Sem mensalidade</b>
+          <p>Você só paga quando vender</p>
+          <p className="shop-strong">12% de comissão por venda</p>
         </div>
         <div className="shop-card">
           <b>Dropshipping</b>
-          <p>Venda sem estoque, direto pro cliente</p>
-          <p>Exemplo de espaço</p>
+          <p>Venda sem estoque: o fornecedor envia direto pro cliente</p>
+          <p>Um lojista por pedido</p>
         </div>
         <div className="shop-card">
           <b>Repasse em dia fixo</b>
-          <p>Depois da entrega + prazo de arrependimento</p>
-          <p>Exemplo de espaço</p>
+          <p>
+            Repasse semanal em dia fixo, depois da entrega e do prazo de
+            arrependimento de 7 dias
+          </p>
         </div>
         <div className="shop-card">
-          <b>Admin separado</b>
-          <p>Controle total, sem botão na loja</p>
-          <p>Exemplo de espaço</p>
+          <b>Link e painel próprios</b>
+          <p>Sua lojinha com link próprio e painel do lojista</p>
+          <p>Pix ou cartão em até 12x pro cliente</p>
         </div>
       </div>
 
