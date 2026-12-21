@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { collection, deleteDoc, doc, getDocs } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { getWebPush } from "@/lib/pushServer";
 
 // Envia uma notificação push para TODAS as inscrições salvas.
@@ -62,10 +61,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: vp.error }, { status: 500 });
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }
@@ -75,9 +74,9 @@ export async function POST(req: Request) {
   let removed = 0;
   let failed = 0;
   try {
-    const snap = await getDocs(collection(db, "pushSubscriptions"));
-    for (const d of snap.docs) {
-      const data = d.data() as {
+    const docs = await db.list("pushSubscriptions");
+    for (const d of docs) {
+      const data = (d.data ?? {}) as {
         endpoint?: unknown;
         keys?: { p256dh?: unknown; auth?: unknown };
       };
@@ -106,9 +105,7 @@ export async function POST(req: Request) {
       } catch (err) {
         const status = (err as { statusCode?: number })?.statusCode;
         if (status === 404 || status === 410) {
-          await deleteDoc(doc(db, "pushSubscriptions", d.id)).catch(
-            () => undefined
-          );
+          await db.delete("pushSubscriptions", d.id).catch(() => undefined);
           removed++;
         } else {
           failed++;
@@ -120,7 +117,7 @@ export async function POST(req: Request) {
       sent,
       removed,
       failed,
-      total: snap.size,
+      total: docs.length,
     });
   } catch (err) {
     return NextResponse.json(
