@@ -1,29 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  updateDoc,
-} from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
-import { registerCategory } from "@/lib/categories";
 import { uploadPhoto } from "@/lib/uploadPhoto";
-import { brl, normalizeWhatsapp, whatsappLink } from "@/lib/format";
+import { brl, whatsappLink } from "@/lib/format";
 import {
   DEFAULT_FREIGHT_BY_SIZE,
   FREIGHT_REGIONS,
   classifySize,
   formatCep,
-  loadFreightSettings,
-  saveFreightSettings,
   type FreightBySize,
 } from "@/lib/freight";
+
+// Admin antigo: NENHUMA leitura/escrita direta no Firestore pelo
+// navegador. Tudo passa pelas rotas /api/admin/* (servidor, cookie
+// assinado, Admin SDK quando a service account está no ambiente;
+// fallback SDK cliente no servidor enquanto ela não está). É o
+// que permite fechar as regras do Firestore sem aposentar esta
+// tela de uma vez.
 import {
   ORDER_STATUS_LABELS,
   PRODUCT_SIZE_LABELS,
@@ -109,6 +102,9 @@ export default function AdminPage() {
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(
     null
   );
+  // "admin" = servidor no Admin SDK; "client-fallback" = sem
+  // service account ainda (regras abertas). Conferência da virada.
+  const [serverMode, setServerMode] = useState<string>("");
   // Tabela de frete do lojista, por tamanho e região (editável na
   // aba "Frete").
   const [freightForm, setFreightForm] = useState<
@@ -235,26 +231,44 @@ export default function AdminPage() {
   }, []);
 
   async function loadAll() {
-    const db = getDb();
-    if (!db) return;
-    const p = await getDocs(
-      query(collection(db, "products"), orderBy("createdAt", "desc"))
-    );
-    setProducts(
-      p.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }))
-    );
-    const o = await getDocs(
-      query(collection(db, "orders"), orderBy("createdAt", "desc"))
-    );
-    setOrders(
-      o.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
-    );
-    const r = await getDocs(collection(db, "reviews"));
-    setReviews(
-      r.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Review, "id">) }))
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-    );
+    try {
+      const res = await fetch("/api/admin/data", { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        mode?: string;
+        products?: Product[];
+        orders?: Order[];
+        reviews?: Review[];
+        freight?: { bySize: FreightBySize; originCep: string };
+      };
+      if (!data.ok) {
+        setError(data.error || "Não consegui carregar os dados do admin.");
+        return;
+      }
+      setServerMode(data.mode || "");
+      setProducts(data.products ?? []);
+      setOrders(data.orders ?? []);
+      setReviews(data.reviews ?? []);
+      if (data.freight) {
+        const next = {} as Record<
+          ProductSize,
+          Record<FreightRegion, string>
+        >;
+        for (const size of ["P", "M", "G"] as const) {
+          next[size] = {} as Record<FreightRegion, string>;
+          for (const region of FREIGHT_REGIONS) {
+            next[size][region] = String(data.freight.bySize[size][region]);
+          }
+        }
+        setFreightForm(next);
+        setOriginCep(
+          data.freight.originCep ? formatCep(data.freight.originCep) : ""
+        );
+      }
+    } catch {
+      setError("Não consegui carregar os dados do admin.");
+    }
   }
 
   async function removeReview(reviewId: string) {
@@ -284,26 +298,8 @@ export default function AdminPage() {
   useEffect(() => {
     if (authed) {
       loadAll();
-      const db = getDb();
-      if (db) {
-        loadFreightSettings(db).then((settings) => {
-          const next = {} as Record<
-            ProductSize,
-            Record<FreightRegion, string>
-          >;
-          for (const size of ["P", "M", "G"] as const) {
-            next[size] = {} as Record<FreightRegion, string>;
-            for (const region of FREIGHT_REGIONS) {
-              next[size][region] = String(settings.bySize[size][region]);
-            }
-          }
-          setFreightForm(next);
-          setOriginCep(
-            settings.originCep ? formatCep(settings.originCep) : ""
-          );
-        });
-      }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed]);
 
   async function login(e: React.FormEvent) {
@@ -323,8 +319,6 @@ export default function AdminPage() {
     e.preventDefault();
     setError("");
     setSaved("");
-    const db = getDb();
-    if (!db) return setError("Firebase não configurado.");
     const price = Number(form.price.replace(",", "."));
     const stock = Number(form.stock);
     if (!form.name.trim() || !form.category.trim() || !price || stock < 0) {
@@ -370,7 +364,7 @@ export default function AdminPage() {
       supplierUrl: form.supplierUrl.trim(),
       // WhatsApp do fornecedor (só números, com DDI) — só o lojista
       // vê; sem ele, o pedido não ganha o botão de enviar no WhatsApp.
-      supplierWhatsapp: normalizeWhatsapp(form.supplierWhatsapp),
+      supplierWhatsapp: form.supplierWhatsapp,
       // Tamanho para o frete por tamanho: o frete do pedido é o do
       // MAIOR produto do carrinho.
       size: form.size,
@@ -393,22 +387,26 @@ export default function AdminPage() {
       lengthCm,
       widthCm,
       heightCm,
-      createdAt: Date.now(),
     };
-    if (form.id) {
-      await updateDoc(doc(db, "products", form.id), data);
-      setSaved("Produto atualizado.");
-    } else {
-      await addDoc(collection(db, "products"), data);
-      setSaved("Produto cadastrado.");
-    }
-    // Mantém a lista de categorias da vitrine atualizada, p/ todas
-    // as pílulas aparecerem desde a abertura da loja. Se falhar, o
-    // produto já foi salvo — só a lista fica desatualizada.
     try {
-      await registerCategory(db, data.category);
+      const res = await fetch("/api/admin/product", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save",
+          product: { ...data, id: form.id || undefined },
+        }),
+      });
+      const result = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!result.ok) {
+        return setError(result.error || "Não consegui salvar o produto.");
+      }
+      setSaved(form.id ? "Produto atualizado." : "Produto cadastrado.");
     } catch {
-      // Ignora: não pode desfazer o produto salvo por causa disso.
+      return setError("Não consegui salvar o produto. Tente de novo.");
     }
     setForm({
       id: "",
@@ -461,16 +459,26 @@ export default function AdminPage() {
 
   async function removeProduct(id: string) {
     if (!confirm("Excluir este produto?")) return;
-    const db = getDb();
-    if (!db) return;
-    await deleteDoc(doc(db, "products", id));
+    const res = await fetch("/api/admin/product", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", id }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+    };
+    if (!data.ok) {
+      setError(data.error || "Não consegui excluir o produto.");
+      return;
+    }
     loadAll();
   }
 
   async function setStatus(order: Order, status: OrderStatus) {
     // Confirmar o pagamento passa pela rota do servidor, que marca
     // o pedido como pago E baixa o estoque uma única vez. Qualquer
-    // outra mudança de status continua direta no Firestore.
+    // outra mudança de status vai pela rota /api/admin/order.
     if (
       status === "pagamento_confirmado" &&
       order.status !== "pagamento_confirmado"
@@ -478,9 +486,19 @@ export default function AdminPage() {
       await confirmPayment(order);
       return;
     }
-    const db = getDb();
-    if (!db) return;
-    await updateDoc(doc(db, "orders", order.id), { status });
+    const res = await fetch("/api/admin/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "status", orderId: order.id, status }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+    };
+    if (!data.ok) {
+      setError(data.error || "Não consegui mudar o status do pedido.");
+      return;
+    }
     loadAll();
   }
 
@@ -520,16 +538,22 @@ export default function AdminPage() {
   // Salva o código de rastreio do pedido. O cliente passa a ver o
   // código em "Meus pedidos" e na página do pedido.
   async function saveTracking(order: Order) {
-    const db = getDb();
-    if (!db) return;
     const code = (trackingDrafts[order.id] ?? order.trackingCode ?? "")
       .trim()
       .toUpperCase();
     setSavingTrackingId(order.id);
     try {
-      await updateDoc(doc(db, "orders", order.id), {
-        trackingCode: code || null,
+      const res = await fetch("/api/admin/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "tracking",
+          orderId: order.id,
+          trackingCode: code,
+        }),
       });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean };
+      if (!data.ok) throw new Error("tracking");
       setOrders((prev) =>
         prev.map((x) =>
           x.id === order.id
@@ -598,8 +622,6 @@ export default function AdminPage() {
     e.preventDefault();
     setError("");
     setFreightSaved("");
-    const db = getDb();
-    if (!db) return setError("Firebase não configurado.");
     const bySize = {} as FreightBySize;
     for (const size of ["P", "M", "G"] as const) {
       bySize[size] = {} as Record<FreightRegion, number>;
@@ -619,10 +641,18 @@ export default function AdminPage() {
     }
     setSavingFreight(true);
     try {
-      await saveFreightSettings(db, {
-        bySize,
-        ...(originDigits ? { originCep: originDigits } : {}),
+      const res = await fetch("/api/admin/freight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bySize, originCep: originDigits }),
       });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!data.ok) {
+        throw new Error(data.error || "frete");
+      }
       setFreightSaved("Tabela de frete salva.");
     } catch {
       setError("Não consegui salvar a tabela de frete. Tente de novo.");
@@ -633,12 +663,16 @@ export default function AdminPage() {
 
   async function removeOrder(id: string) {
     if (!confirm("Excluir este pedido?")) return;
-    const db = getDb();
-    if (!db) return;
     setDeletingOrderId(id);
     setError("");
     try {
-      await deleteDoc(doc(db, "orders", id));
+      const res = await fetch("/api/admin/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", orderId: id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean };
+      if (!data.ok) throw new Error("delete-order");
       setOrders((list) => list.filter((o) => o.id !== id));
     } catch {
       setError("Não consegui excluir o pedido. Tente de novo.");
@@ -686,6 +720,13 @@ export default function AdminPage() {
           Tudo da sua loja em um só lugar: produtos, pedidos, frete e
           avaliações.
         </p>
+        {serverMode ? (
+          <p className="muted">
+            {serverMode === "admin"
+              ? "Servidor conectado com Admin SDK (service account ativa)."
+              : "Servidor ainda sem service account (fallback) — não feche as regras do Firestore ainda."}
+          </p>
+        ) : null}
       </header>
       <div className="admin-stats">
         <div className="admin-stat">

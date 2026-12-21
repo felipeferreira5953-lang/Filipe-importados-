@@ -1,8 +1,13 @@
-// SEO no servidor: lê produtos/avaliações do Firestore pela API
-// REST pública (mesma chave pública do cliente) para montar
-// metadata, JSON-LD e sitemap. Se o Firebase não estiver
-// configurado ou a leitura falhar, devolve null/[] e a página
-// continua funcionando igual — SEO nunca pode quebrar a loja.
+// SEO no servidor: lê produtos/avaliações (coleções PÚBLICAS nas
+// regras fechadas) para montar metadata, JSON-LD e sitemap.
+// Com a service account no ambiente, lê pelo Admin SDK
+// (src/lib/firestoreServer.ts); sem ela (fallback), pela API REST
+// pública com a chave pública do cliente, com cache de 1h. Se a
+// leitura falhar, devolve null/[] e a página continua funcionando
+// igual — SEO nunca pode quebrar a loja. Só campos públicos saem
+// daqui (whitelist em toProductFields), nos dois caminhos.
+
+import { getServerDb } from "./firestoreServer";
 
 export const SITE_URL = "https://filipeimportados.vercel.app";
 export const SITE_NAME = "Filipe Importados";
@@ -71,6 +76,38 @@ function toProduct(doc: FirestoreDoc): SeoProduct | null {
   };
 }
 
+function toProductFields(
+  id: string,
+  f: Record<string, unknown>
+): SeoProduct | null {
+  if (!id || typeof f.name !== "string" || typeof f.price !== "number") {
+    return null;
+  }
+  return {
+    id,
+    name: f.name,
+    price: f.price,
+    category: typeof f.category === "string" ? f.category : undefined,
+    stock: typeof f.stock === "number" ? f.stock : 0,
+    photoUrl: typeof f.photoUrl === "string" ? f.photoUrl : undefined,
+    description:
+      typeof f.description === "string" ? f.description : undefined,
+    createdAt: typeof f.createdAt === "number" ? f.createdAt : undefined,
+  };
+}
+
+/** Banco Admin p/ SEO, ou null p/ usar a REST pública (fallback
+ *  sem service account, ou credencial inválida — dado público,
+ *  a REST continua válida e o erro já foi logado). */
+function adminDbForSeo() {
+  try {
+    const { db } = getServerDb();
+    return db && db.mode === "admin" ? db : null;
+  } catch {
+    return null;
+  }
+}
+
 function firestoreBase(): { base: string; key: string } | null {
   const key = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
   const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
@@ -99,6 +136,17 @@ async function firestoreGet(path: string): Promise<unknown | null> {
 export async function fetchProductSeo(
   id: string
 ): Promise<SeoProduct | null> {
+  const db = adminDbForSeo();
+  if (db) {
+    try {
+      const snap = await db.getDoc("products", id);
+      return snap.exists && snap.data
+        ? toProductFields(snap.id, snap.data)
+        : null;
+    } catch {
+      // Cai p/ a REST pública abaixo.
+    }
+  }
   const data = (await firestoreGet(
     `products/${encodeURIComponent(id)}`
   )) as FirestoreDoc | null;
@@ -106,6 +154,17 @@ export async function fetchProductSeo(
 }
 
 export async function fetchProductsSeo(): Promise<SeoProduct[]> {
+  const db = adminDbForSeo();
+  if (db) {
+    try {
+      const docs = await db.list("products", { limit: 300 });
+      return docs
+        .map((d) => (d.data ? toProductFields(d.id, d.data) : null))
+        .filter((p): p is SeoProduct => p !== null);
+    } catch {
+      // Cai p/ a REST pública abaixo.
+    }
+  }
   const data = (await firestoreGet("products?pageSize=300")) as {
     documents?: FirestoreDoc[];
   } | null;
@@ -120,6 +179,24 @@ export async function fetchProductsSeo(): Promise<SeoProduct[]> {
 export async function fetchReviewStatsSeo(
   productId: string
 ): Promise<{ avg: number; count: number }> {
+  const db = adminDbForSeo();
+  if (db) {
+    try {
+      const docs = await db.queryEq("reviews", "productId", productId);
+      let sum = 0;
+      let count = 0;
+      for (const d of docs) {
+        const rating = d.data?.rating;
+        if (typeof rating === "number") {
+          sum += rating;
+          count += 1;
+        }
+      }
+      return { avg: count ? sum / count : 0, count };
+    } catch {
+      // Cai p/ a REST pública abaixo.
+    }
+  }
   const data = (await firestoreGet("reviews?pageSize=300")) as {
     documents?: FirestoreDoc[];
   } | null;

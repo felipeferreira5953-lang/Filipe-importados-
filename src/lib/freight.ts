@@ -11,7 +11,6 @@
 // A partir da UF, a loja descobre a região e o frete da tabela.
 // Se o ViaCEP falhar, o cliente escolhe o estado manualmente.
 
-import { doc, getDoc, setDoc, type Firestore } from "firebase/firestore";
 import type { FreightRegion, ProductSize } from "./types";
 
 export const FREIGHT_REGIONS: FreightRegion[] = [
@@ -219,9 +218,11 @@ export async function lookupCep(cepDigits: string): Promise<CepLookup> {
   };
 }
 
-/** Tudo que fica no documento "settings/freight": a tabela por
- *  tamanho e região, e o CEP de origem (de onde o pacote sai —
- *  necessário para cotar o frete real dos Correios via Melhor Envio). */
+/** Configuração de frete: a tabela por tamanho e região (pública,
+ *  settings/freight.bySize, entregue ao navegador pela rota
+ *  /api/store-settings) e o CEP de origem (privado,
+ *  settings_private/freight — só servidor, p/ cotar o frete real
+ *  dos Correios via Melhor Envio). */
 export type FreightSettings = {
   bySize: FreightBySize;
   originCep?: string; // só dígitos, 8
@@ -235,56 +236,46 @@ function cloneBySize(bySize: FreightBySize): FreightBySize {
   };
 }
 
-/** Lê as configurações de frete do Firestore. Sem documento (ou sem
- *  a tabela por tamanho), usa os valores iniciais por tamanho. */
-export async function loadFreightSettings(
-  db: Firestore
-): Promise<FreightSettings> {
-  try {
-    const snap = await getDoc(doc(db, "settings", "freight"));
-    const data = snap.data() as
-      | {
-          bySize?: unknown;
-          originCep?: unknown;
-        }
-      | undefined;
-    const bySize = cloneBySize(DEFAULT_FREIGHT_BY_SIZE);
-    const saved = (data?.bySize ?? null) as Record<string, unknown> | null;
-    if (saved && typeof saved === "object") {
-      for (const size of ["P", "M", "G"] as const) {
-        const table = saved[size] as Record<string, unknown> | undefined;
-        if (!table || typeof table !== "object") continue;
-        for (const region of FREIGHT_REGIONS) {
-          const value = Number(table[region]);
-          if (Number.isFinite(value) && value >= 0) {
-            bySize[size][region] = value;
-          }
+/** Interpreta a tabela por tamanho salva (settings/freight.bySize),
+ *  completando com os valores iniciais o que faltar/estiver inválido.
+ *  Usado pela leitura do navegador (carrinho) e pela do servidor
+ *  (src/lib/freightServer.ts). */
+export function parseFreightBySize(saved: unknown): FreightBySize {
+  const bySize = cloneBySize(DEFAULT_FREIGHT_BY_SIZE);
+  const obj = (saved ?? null) as Record<string, unknown> | null;
+  if (obj && typeof obj === "object") {
+    for (const size of ["P", "M", "G"] as const) {
+      const table = obj[size] as Record<string, unknown> | undefined;
+      if (!table || typeof table !== "object") continue;
+      for (const region of FREIGHT_REGIONS) {
+        const value = Number(table[region]);
+        if (Number.isFinite(value) && value >= 0) {
+          bySize[size][region] = value;
         }
       }
     }
-    const originCep =
-      typeof data?.originCep === "string"
-        ? data.originCep.replace(/\D/g, "")
-        : "";
-    return {
-      bySize,
-      ...(originCep.length === 8 ? { originCep } : {}),
-    };
+  }
+  return bySize;
+}
+
+/** Lê a tabela de frete p/ o NAVEGADOR (carrinho) pela rota do
+ *  servidor /api/store-settings: só settings/freight.bySize, em
+ *  whitelist. O cliente não lê settings direto (regras finais
+ *  negam; decisão da migração Firestore, 2026-12-21) e o CEP de
+ *  origem (settings_private/freight) nunca sai do servidor.
+ *  Salvar frete é rota de servidor do admin (/api/admin/freight),
+ *  nunca escrita direta do navegador. Falha = tabela inicial. */
+export async function loadFreightSettings(): Promise<FreightSettings> {
+  try {
+    const res = await fetch("/api/store-settings?only=freight");
+    if (!res.ok) throw new Error("store-settings indisponível");
+    const data = (await res.json().catch(() => null)) as {
+      freight?: { bySize?: unknown };
+    } | null;
+    return { bySize: parseFreightBySize(data?.freight?.bySize) };
   } catch {
     return { bySize: cloneBySize(DEFAULT_FREIGHT_BY_SIZE) };
   }
-}
-
-/** Salva tabela por tamanho + CEP de origem no Firestore
- *  (coleção "settings"). */
-export async function saveFreightSettings(
-  db: Firestore,
-  settings: FreightSettings
-): Promise<void> {
-  await setDoc(doc(db, "settings", "freight"), {
-    bySize: cloneBySize(settings.bySize),
-    ...(settings.originCep ? { originCep: settings.originCep } : {}),
-  });
 }
 
 /** Formata o CEP digitado como 12345-678 enquanto o cliente digita. */

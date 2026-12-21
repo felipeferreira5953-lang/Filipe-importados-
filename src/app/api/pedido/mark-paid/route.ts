@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { doc, updateDoc } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { findOrderForCustomer } from "@/lib/orderServer";
 import { allowRequest, clientIp } from "@/lib/rateLimit";
 
@@ -33,10 +32,10 @@ export async function POST(req: Request) {
       { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
@@ -52,7 +51,7 @@ export async function POST(req: Request) {
       typeof body.receiptFileName === "string"
         ? body.receiptFileName.trim().slice(0, 200)
         : "";
-    await updateDoc(doc(db, "orders", found.id), {
+    await db.update("orders", found.id, {
       paidMarkedByCustomer: true,
       ...(receiptFileName ? { receiptFileName } : {}),
     });

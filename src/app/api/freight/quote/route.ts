@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { doc, getDoc } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { FREIGHT_REGIONS, lookupCep } from "@/lib/freight";
 import { quoteFreight } from "@/lib/freightServer";
 import type { FreightRegion, Product } from "@/lib/types";
@@ -59,10 +58,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ source: "table", freight: null, region: null });
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }
@@ -71,11 +70,11 @@ export async function POST(req: Request) {
   // pagam frete entram no pacote cotado.
   const shippable: { product: Product; quantity: number }[] = [];
   for (const item of items) {
-    const snap = await getDoc(doc(db, "products", item.productId));
-    if (!snap.exists()) continue;
+    const snap = await db.getDoc("products", item.productId);
+    if (!snap.exists) continue;
     const product = {
       id: snap.id,
-      ...(snap.data() as Omit<Product, "id">),
+      ...(snap.data as Omit<Product, "id">),
     } as Product;
     if (product.freeShipping || product.freightToConfirm) continue;
     const existing = shippable.find((e) => e.product.id === product.id);

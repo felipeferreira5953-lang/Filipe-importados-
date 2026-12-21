@@ -345,17 +345,16 @@ export default function HomePage() {
   // as pílulas de categoria/subcategoria são montadas a partir deles,
   // p/ não sumirem quando a categoria muda e a vitrine recomeça.
   const [seen, setSeen] = useState<Product[]>([]);
-  // Categorias guardadas no banco ("settings/categories"): a vitrine
-  // mostra todas desde a abertura, sem esperar o catálogo carregar.
+  // Categorias guardadas no banco ("settings/categories", lidas
+  // pela rota /api/store-settings): a vitrine mostra todas desde a
+  // abertura, sem esperar o catálogo carregar.
   const [storedCategories, setStoredCategories] = useState<string[]>([]);
   // Produtos das lojinhas parceiras (Worker/D1), misturados na mesma
   // grade. Se a API falhar, fica [] e a vitrine segue só com os
   // produtos do Felipe — nunca esconde o Firebase.
   const [lojinhaProducts, setLojinhaProducts] = useState<Product[]>([]);
   useEffect(() => {
-    const db = getDb();
-    if (!db) return;
-    loadCategories(db)
+    loadCategories()
       .then(setStoredCategories)
       .catch(() => {});
   }, []);

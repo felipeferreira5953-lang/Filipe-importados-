@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import {
   checkPayment,
   findOrderByCode,
@@ -104,8 +104,18 @@ export async function POST(req: Request) {
     }
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
+    // Credencial presente mas inválida: 502 p/ a InfinitePay
+    // reenviar o aviso depois da correção (a confirmação é
+    // idempotente). Sem Firebase nenhum configurado, mantém o
+    // 200 ignorado de sempre.
+    if (configError) {
+      return NextResponse.json(
+        { ok: false, error: configError },
+        { status: 502 }
+      );
+    }
     return NextResponse.json({ ok: true, ignored: true });
   }
   const found = await findOrderByCode(db, code);

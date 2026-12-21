@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/adminSession";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { confirmPaymentAndDecrementStock } from "@/lib/infinitepay";
 
 // Confirmação manual do pagamento pelo lojista (Pix manual).
@@ -31,10 +31,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }

@@ -6,14 +6,13 @@
 // O Pix manual (chave + payload) só entra na resposta de um pedido
 // aguardando pagamento, depois dessa conferência.
 //
-// Limite honesto: sem Admin SDK, o servidor lê o Firestore com o
-// SDK cliente e a config pública — ou seja, enquanto as regras do
-// Firestore estiverem abertas, quem conhecer o projeto ainda lê os
-// documentos direto no banco. Estas rotas fecham a loja (telas e
-// respostas públicas); fechar o banco é a fase das regras +
-// Admin SDK (ver firestore.rules.proposta).
+// O banco vem de src/lib/firestoreServer.ts: Admin SDK quando a
+// service account está no ambiente (regras fechadas não quebram a
+// consulta), fallback SDK cliente enquanto ela não está — nesse
+// caso as regras ainda estão abertas e quem conhecer o projeto
+// ainda lê os documentos direto no banco.
 
-import type { Firestore } from "firebase/firestore";
+import type { ServerDb } from "./firestoreServer";
 import { findOrderByCode } from "./infinitepay";
 import { pixManualForOrder, type PixManual } from "./pixServer";
 import { isOrderCodeShape } from "./checkoutCore";
@@ -71,7 +70,7 @@ export type VerifiedOrder = {
  * revela se o código existe.
  */
 export async function findOrderForCustomer(
-  db: Firestore,
+  db: ServerDb,
   rawCode: unknown,
   rawWhatsapp: unknown
 ): Promise<VerifiedOrder | null> {

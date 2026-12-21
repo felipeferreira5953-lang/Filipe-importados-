@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/adminSession";
-import { deleteDoc, doc } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 
 // Exclusão de avaliação pelo lojista.
 // POST { reviewId } -> { ok: true }.
@@ -25,16 +24,19 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }
 
   try {
-    await deleteDoc(doc(db, "reviews", reviewId));
+    await db.delete("reviews", reviewId);
+    // Hash de WhatsApp da avaliação mora em review_private
+    // (coleção fechada nas regras novas): apaga junto.
+    await db.delete("review_private", reviewId).catch(() => undefined);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

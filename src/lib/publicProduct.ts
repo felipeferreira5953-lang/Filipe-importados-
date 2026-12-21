@@ -2,11 +2,11 @@
 // navegador do cliente (vitrine, página do produto, carrinho e
 // localStorage).
 //
-// O documento do produto no Firestore também guarda dados do
-// lojista (supplierUrl, supplierWhatsapp). Enquanto esses campos
-// morarem no mesmo documento público, qualquer leitura direta do
-// Firestore os expõe — fechar isso de verdade exige separar os
-// dados privados e fechar as regras (ver firestore.rules.proposta).
+// Dados do lojista (supplierUrl, supplierWhatsapp) moram em
+// product_private/{id} (coleção fechada nas regras novas); produto
+// legado ainda pode tê-los no documento público até a migração de
+// dados. Enquanto isso, qualquer leitura direta do Firestore os
+// expõe — esta whitelist protege as telas/respostas da loja.
 // O que ESTE arquivo garante: nenhuma resposta/tela pública da loja
 // carrega fornecedor, mesmo que o documento tenha campos novos.
 //
