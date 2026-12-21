@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import type { CartItem, Product } from "./types";
 import { sellerKeyOf, sellerNameOf } from "./lojinhas";
+import { toPublicProduct } from "./publicProduct";
 
 type CartContextValue = {
   items: CartItem[];
@@ -40,7 +41,33 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setItems(JSON.parse(raw));
+      if (raw) {
+        // Só linhas bem-formadas voltam: carrinho salvo antigo/corrompido
+        // não pode quebrar a grade nem o checkout.
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          // Whitelist pública também no carrinho salvo: carrinho
+          // antigo pode ter guardado campo do fornecedor — ele é
+          // removido aqui e não volta p/ o localStorage.
+          const lines: CartItem[] = [];
+          for (const raw of parsed) {
+            if (!raw || typeof raw !== "object") continue;
+            const line = raw as CartItem;
+            const product = toPublicProduct(line.product);
+            if (!product) continue;
+            if (!Number.isInteger(line.quantity) || line.quantity <= 0)
+              continue;
+            lines.push({
+              product,
+              quantity: line.quantity,
+              ...(typeof line.size === "string" && line.size
+                ? { size: line.size }
+                : {}),
+            });
+          }
+          setItems(lines);
+        }
+      }
     } catch {
       // carrinho vazio
     }
@@ -66,7 +93,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       total,
       notice,
       clearNotice: () => setNotice(null),
-      add: (product, size) => {
+      add: (rawProduct, size) => {
+        const product = toPublicProduct(rawProduct);
+        if (!product) return false;
         // Um lojista por pedido: o carrinho inteiro é de um lojista
         // só (Felipe ou uma lojinha). Produto de outro lojista NÃO
         // entra e o carrinho atual fica intacto — o cliente finaliza
