@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
+import { isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import {
@@ -115,9 +115,7 @@ export default function CartPage() {
   const quoteReqId = useRef(0);
 
   useEffect(() => {
-    const db = getDb();
-    if (!db) return;
-    loadFreightSettings(db).then((settings) =>
+    loadFreightSettings().then((settings) =>
       setFreightBySize(settings.bySize)
     );
   }, []);
