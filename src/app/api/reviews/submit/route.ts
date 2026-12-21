@@ -1,17 +1,6 @@
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
-import {
-  addDoc,
-  collection,
-  deleteField,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  updateDoc,
-  where,
-} from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { DELETE_FIELD, getServerDb } from "@/lib/firestoreServer";
 import { isValidWhatsapp, whatsappKey } from "@/lib/format";
 import { allowRequest, clientIp } from "@/lib/rateLimit";
 
@@ -27,10 +16,14 @@ import { allowRequest, clientIp } from "@/lib/rateLimit";
 // (com ou sem DDI 55). Sem WhatsApp, publica sem o selo.
 // O WhatsApp NÃO é guardado em texto puro: só o hash dele, p/
 // verificar a compra e não duplicar a avaliação do mesmo número.
-// (Hash de telefone é reversível por força bruta offline — melhor
-// que texto puro no documento público, mas o fechamento de verdade
-// é regras fechadas + Admin SDK. Avaliações antigas com WhatsApp em
-// texto puro são migradas p/ hash quando o cliente avalia de novo.)
+// Com Admin SDK, o hash mora em review_private/{id} (coleção
+// fechada nas regras novas) e o documento público reviews/ fica
+// só com productId/nome/nota/comentário/verified/createdAt. No
+// fallback (sem service account, regras ainda abertas) o hash
+// também fica no documento público, como hoje, p/ nada quebrar
+// antes da virada; a migração de dados limpa os antigos. Hash de
+// telefone é reversível por força bruta offline — por isso ele
+// não pode ficar em coleção de leitura pública.
 export async function POST(req: Request) {
   if (!allowRequest(`reviews:${clientIp(req)}`, 20, 10 * 60 * 1000)) {
     return NextResponse.json(
@@ -88,17 +81,20 @@ export async function POST(req: Request) {
         .digest("hex")
     : null;
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      {
+        ok: false,
+        error: configError ?? "Firebase não configurado no servidor.",
+      },
       { status: 500 }
     );
   }
 
   try {
-    const productSnap = await getDoc(doc(db, "products", productId));
-    if (!productSnap.exists()) {
+    const productSnap = await db.getDoc("products", productId);
+    if (!productSnap.exists) {
       return NextResponse.json(
         { ok: false, error: "Produto não encontrado." },
         { status: 404 }
@@ -113,11 +109,9 @@ export async function POST(req: Request) {
     if (whatsappRaw) {
       const key = whatsappKey(whatsappRaw);
       for (const variant of [key, `55${key}`]) {
-        const ordersSnap = await getDocs(
-          query(collection(db, "orders"), where("whatsapp", "==", variant))
-        );
-        verified = ordersSnap.docs.some((d) => {
-          const o = d.data() as {
+        const orders = await db.queryEq("orders", "whatsapp", variant);
+        verified = orders.some((d) => {
+          const o = (d.data ?? {}) as {
             status?: string;
             items?: { productId?: string }[];
           };
@@ -131,45 +125,82 @@ export async function POST(req: Request) {
       }
     }
 
-    const data = {
+    const publicData: Record<string, unknown> = {
       productId,
       name,
       rating,
       comment,
-      whatsappHash,
       verified,
       createdAt: Date.now(),
+      // Fallback sem Admin SDK: hash no documento público, como
+      // hoje (regras ainda abertas). Com Admin SDK, só no privado.
+      ...(db.mode === "client-fallback" ? { whatsappHash } : {}),
     };
 
     // Mesmo WhatsApp + produto: atualiza em vez de duplicar.
-    // Procura pelo hash (novo) e pelo texto puro (legado); ao
-    // atualizar um legado, apaga o WhatsApp em texto puro dele.
+    // Procura o hash em review_private (novo), no documento público
+    // (fallback/legado) e pelo texto puro (legado); ao atualizar,
+    // apaga WhatsApp/hash do documento público quando há Admin SDK.
     if (whatsappHash) {
       const key = whatsappKey(whatsappRaw);
-      const candidates = [
-        ...(await getDocs(
-          query(
-            collection(db, "reviews"),
-            where("whatsappHash", "==", whatsappHash)
+      const privateHits = await db
+        .queryEq("review_private", "whatsappHash", whatsappHash)
+        .catch(() => []);
+      const candidateIds = new Set<string>(privateHits.map((d) => d.id));
+      for (const [field, value] of [
+        ["whatsappHash", whatsappHash],
+        ["whatsapp", key],
+        ["whatsapp", `55${key}`],
+      ] as const) {
+        for (const d of await db.queryEq("reviews", field, value)) {
+          candidateIds.add(d.id);
+        }
+      }
+      for (const candidateId of candidateIds) {
+        const existing = await db.getDoc("reviews", candidateId);
+        if (!existing.exists) continue;
+        if ((existing.data as { productId?: string })?.productId !== productId) {
+          continue;
+        }
+        await db.update("reviews", candidateId, {
+          ...publicData,
+          ...(db.mode === "admin"
+            ? { whatsapp: DELETE_FIELD, whatsappHash: DELETE_FIELD }
+            : { whatsapp: DELETE_FIELD }),
+        });
+        await db
+          .set(
+            "review_private",
+            candidateId,
+            { whatsappHash, updatedAt: Date.now() },
+            { merge: true }
           )
-        )).docs,
-        ...(await getDocs(
-          query(collection(db, "reviews"), where("whatsapp", "==", key))
-        )).docs,
-        ...(await getDocs(
-          query(collection(db, "reviews"), where("whatsapp", "==", `55${key}`))
-        )).docs,
-      ];
-      const same = candidates.find(
-        (d) => (d.data() as { productId?: string }).productId === productId
-      );
-      if (same) {
-        await updateDoc(same.ref, { ...data, whatsapp: deleteField() });
+          .catch((err) =>
+            console.error(
+              "Falha ao gravar review_private:",
+              err instanceof Error ? err.message : err
+            )
+          );
         return NextResponse.json({ ok: true, verified });
       }
     }
 
-    await addDoc(collection(db, "reviews"), data);
+    const reviewId = await db.add("reviews", publicData);
+    if (whatsappHash) {
+      await db
+        .set(
+          "review_private",
+          reviewId,
+          { whatsappHash, updatedAt: Date.now() },
+          { merge: true }
+        )
+        .catch((err) =>
+          console.error(
+            "Falha ao gravar review_private:",
+            err instanceof Error ? err.message : err
+          )
+        );
+    }
     return NextResponse.json({ ok: true, verified });
   } catch (err) {
     console.error(
