@@ -14,9 +14,19 @@ export async function loadReviews(
   const snap = await getDocs(
     query(collection(db, "reviews"), where("productId", "==", productId))
   );
-  const list = snap.docs.map(
-    (d) => ({ id: d.id, ...(d.data() as Omit<Review, "id">) }) as Review
-  );
+  // Whitelist pública: WhatsApp/hash da avaliação nunca vai p/ a tela.
+  const list = snap.docs.map((d) => {
+    const r = d.data() as Omit<Review, "id">;
+    return {
+      id: d.id,
+      productId: r.productId,
+      name: r.name,
+      rating: r.rating,
+      comment: r.comment,
+      verified: Boolean(r.verified),
+      createdAt: r.createdAt,
+    } as Review;
+  });
   // Mais recentes primeiro (ordenado aqui p/ não precisar de índice).
   return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }

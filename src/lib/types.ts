@@ -113,7 +113,10 @@ export type CustomerProfile = {
 
 export type Order = {
   id: string;
-  code: string; // ex.: FI-1234 — código que o cliente usa em "Meus pedidos"
+  code: string; // ex.: FI-7K3M9QX2AB — código não adivinhável que o cliente usa com o WhatsApp em "Meus pedidos" (pedidos antigos: FI-1234)
+  // Idempotência do checkout: o mesmo requestId (tentativa repetida
+  // do mesmo carrinho) não cria pedido duplicado no servidor.
+  checkoutRequestId?: string;
   // Conta opcional: quando o cliente compra logado, o pedido guarda
   // o uid (e o e-mail) para aparecer em "Minha conta > Meus
   // pedidos". Pedido sem conta não tem estes campos e continua
@@ -191,8 +194,34 @@ export type Review = {
   name: string;
   rating: number; // 1 a 5
   comment: string;
-  whatsapp?: string; // só dígitos, opcional — só serve p/ verificar a compra
+  // Legado: avaliações antigas guardaram o WhatsApp em texto puro.
+  // As novas guardam só o hash (whatsappHash) p/ verificar a compra
+  // e não duplicar — o número não vai p/ a tela pública.
+  whatsapp?: string;
+  whatsappHash?: string;
   verified?: boolean;
+  createdAt: number;
+};
+
+/** Pedido como o CLIENTE pode ver (resposta das rotas de consulta):
+ *  sem WhatsApp, sem e-mail, sem uid, sem dados internos. O endereço
+ *  só entra na consulta da conta logada (dono do pedido). */
+export type PublicOrder = {
+  code: string;
+  status: OrderStatus;
+  customerName: string;
+  items: OrderItem[];
+  total: number;
+  freight?: number;
+  freightToConfirm?: boolean;
+  freightService?: string;
+  freightRegion?: FreightRegion;
+  cep?: string;
+  trackingCode?: string;
+  paidMarkedByCustomer: boolean;
+  installments?: number;
+  infinitepayUrl?: string;
+  address?: string;
   createdAt: number;
 };
 
