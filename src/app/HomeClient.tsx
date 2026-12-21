@@ -8,6 +8,7 @@ import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { loadCategories } from "@/lib/categories";
 import { brl } from "@/lib/format";
 import type { Product } from "@/lib/types";
+import { toPublicProduct } from "@/lib/publicProduct";
 import {
   LOJINHAS_PANEL_URL,
   fetchLojinhaProducts,
@@ -44,10 +45,11 @@ async function fetchPage(
       limit(PAGE_SIZE)
     )
   );
-  const items = snap.docs.map((d) => ({
-    id: d.id,
-    ...(d.data() as Omit<Product, "id">),
-  }));
+  // Whitelist pública: fornecedor (supplierUrl/supplierWhatsapp)
+  // nunca entra na vitrine nem no carrinho/localStorage.
+  const items = snap.docs
+    .map((d) => toPublicProduct(d.data(), d.id))
+    .filter((p): p is Product => p !== null);
   return {
     items,
     last: snap.docs[snap.docs.length - 1] ?? null,
