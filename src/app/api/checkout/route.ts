@@ -1,15 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  updateDoc,
-  where,
-} from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb, type ServerDb } from "@/lib/firestoreServer";
 import {
   CheckoutError,
   generateOrderCode,
@@ -43,13 +33,15 @@ import type { FreightRegion, Order, Product } from "@/lib/types";
 // só se o ViaCEP falhar). Guest checkout continua igual; logado, o
 // vínculo com a conta só entra com ID token verificado.
 //
-// Limite honesto (sem Admin SDK/credencial nova): o servidor lê e
-// escreve o Firestore com o SDK cliente + config pública, igual ao
-// navegador. Enquanto as regras estiverem abertas, um atacante
-// ainda pode escrever direto no banco — esta rota fecha o caminho
-// normal da loja; fechar o banco é regras + Admin SDK
-// (firestore.rules.proposta). Nada aqui publica regra nem mexe em
-// dado existente: só cria o pedido novo.
+// Banco do servidor (src/lib/firestoreServer.ts): Admin SDK
+// quando a service account está no ambiente — aí as regras
+// fechadas (firestore.rules.novas) não quebram o checkout e o
+// vínculo customerUid grava sempre. Sem a credencial, fallback
+// SDK cliente enquanto as regras atuais (abertas) valerem; nesse
+// modo um atacante ainda escreve direto no banco, por isso a
+// virada é código+credencial, conferir, e só depois fechar as
+// regras. Nada aqui publica regra nem mexe em dado existente: só
+// cria o pedido novo.
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -82,7 +74,7 @@ function summaryOf(order: Order): OrderSummary {
  *  NÃO perde o pedido: devolve null e o cliente cai no Pix manual
  *  da página do pedido. */
 async function tryCreatePaymentLink(
-  db: NonNullable<ReturnType<typeof getDb>>,
+  db: ServerDb,
   orderId: string,
   order: Order,
   origin: string
@@ -122,7 +114,7 @@ async function tryCreatePaymentLink(
           }
         : {}),
     });
-    await updateDoc(doc(db, "orders", orderId), {
+    await db.update("orders", orderId, {
       paymentProvider: "infinitepay",
       infinitepayUrl: url,
     });
@@ -169,26 +161,28 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
-    return errorResponse("Firebase não configurado no servidor.", 500);
+    return errorResponse(
+      configError ?? "Firebase não configurado no servidor.",
+      500
+    );
   }
   const origin = new URL(req.url).origin;
 
   try {
     // Idempotência: mesma tentativa (mesmo requestId + WhatsApp)
     // devolve o pedido já criado em vez de duplicar.
-    const existingSnap = await getDocs(
-      query(
-        collection(db, "orders"),
-        where("checkoutRequestId", "==", input.requestId)
-      )
+    const existingDocs = await db.queryEq(
+      "orders",
+      "checkoutRequestId",
+      input.requestId
     );
-    const existingDoc = existingSnap.docs[0];
+    const existingDoc = existingDocs[0];
     if (existingDoc) {
       const existing = {
         id: existingDoc.id,
-        ...(existingDoc.data() as Omit<Order, "id">),
+        ...(existingDoc.data as Omit<Order, "id">),
       } as Order;
       if (whatsappKey(existing.whatsapp) !== whatsappKey(input.customer.whatsapp)) {
         return errorResponse(
@@ -207,11 +201,11 @@ export async function POST(req: Request) {
     // navegador.
     const productsById = new Map<string, Product | null>();
     for (const productId of new Set(input.items.map((i) => i.productId))) {
-      const snap = await getDoc(doc(db, "products", productId));
+      const snap = await db.getDoc("products", productId);
       productsById.set(
         productId,
-        snap.exists()
-          ? ({ id: snap.id, ...(snap.data() as Omit<Product, "id">) } as Product)
+        snap.exists
+          ? ({ id: snap.id, ...(snap.data as Omit<Product, "id">) } as Product)
           : null
       );
     }
@@ -310,33 +304,38 @@ export async function POST(req: Request) {
       freightRegion: region,
       ...(city ? { freightCity: city } : {}),
     };
-    // Vínculo com a conta: as regras atuais só aceitam customerUid
-    // de quem está logado NO navegador; o servidor (SDK cliente,
-    // sem sessão) pode ser recusado ao gravar o uid verificado.
-    // Nesse caso o pedido nasce como guest (código + WhatsApp
-    // funciona igual) em vez de perder a venda — o vínculo volta
-    // na fase Admin SDK/regras. Nunca grava uid não verificado.
+    // Vínculo com a conta: com Admin SDK o customerUid verificado
+    // grava sempre. Só no FALLBACK (SDK cliente sem sessão, regras
+    // atuais) a gravação do uid pode ser recusada; nesse caso o
+    // pedido nasce como guest (código + WhatsApp funciona igual)
+    // em vez de perder a venda. Nunca grava uid não verificado.
     let accountLinked = Boolean(customer);
-    let ref;
+    let orderId: string;
     try {
-      ref = await addDoc(collection(db, "orders"), order);
+      orderId = await db.add("orders", { ...order });
     } catch (err) {
       const codeErr =
         typeof err === "object" && err !== null && "code" in err
           ? String((err as { code?: unknown }).code ?? "")
           : "";
-      if (!customer || !codeErr.includes("permission-denied")) throw err;
+      if (
+        db.mode !== "client-fallback" ||
+        !customer ||
+        !codeErr.includes("permission-denied")
+      ) {
+        throw err;
+      }
       accountLinked = false;
       const guestOrder = { ...order };
       delete guestOrder.customerUid;
       delete guestOrder.customerEmail;
-      ref = await addDoc(collection(db, "orders"), guestOrder);
+      orderId = await db.add("orders", { ...guestOrder });
       Object.assign(order, guestOrder);
       delete (order as Partial<Order>).customerUid;
       delete (order as Partial<Order>).customerEmail;
     }
-    const created = { id: ref.id, ...order } as Order;
-    const url = await tryCreatePaymentLink(db, ref.id, created, origin);
+    const created = { id: orderId, ...order } as Order;
+    const url = await tryCreatePaymentLink(db, orderId, created, origin);
 
     return NextResponse.json(
       { ok: true, code, url, accountLinked, order: summaryOf(created) },
