@@ -285,19 +285,26 @@ function BannerCarousel({
 }
 
 
-// Ícones das categorias em quadrados, iguais aos do protótipo.
-const CATEGORY_ICONS: Record<string, string> = {
-  todas: "▦",
-  "Eletrônicos": "◉",
-  Perfumes: "◆",
-  "Calçados": "◠",
-  Smartwatch: "▣",
-  "Fones de Ouvido": "🎧",
-  "Casa e Utilidades": "⌂",
-  "Beleza e Cuidados": "✿",
-  "Caixas de Som": "♪",
-  "Acessórios": "＋",
+// Ícones certos de cada categoria (SVG leve, cor do botão).
+const CATEGORY_ICON_PATHS: Record<string, React.ReactNode> = {
+  todas: (<><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></>),
+  "Eletrônicos": (<><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></>),
+  Perfumes: (<><path d="M10 2.5h4M11 2.5v3h2v-3M9 8.5h6l1 13H8l1-13Z"/><path d="M9.5 8.5V6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2.5"/></>),
+  "Calçados": (<path d="M3 16.5c4-.5 7-2 9.5-5l2 2c2 1.5 4.5 2 6.5 2v3H3v-2Z"/>),
+  Smartwatch: (<><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M10 6l.7-3.5h2.6L14 6M10 18l.7 3.5h2.6L14 18M12 10v2.5l1.8 1"/></>),
+  "Fones de Ouvido": (<><path d="M4 15v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></>),
+  "Casa e Utilidades": (<path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5M10 20v-5h4v5"/>),
+  "Beleza e Cuidados": (<><path d="M12 21c-4-3.5-7-6.5-7-10a7 7 0 0 1 14 0c0 3.5-3 6.5-7 10Z"/><path d="M12 21V11M12 14c-2 0-3.5-1.2-4-3 2 0 3.5 1.2 4 3Zm0-3c2 0 3.5-1.2 4-3-2 0-3.5 1.2-4 3Z"/></>),
+  "Caixas de Som": (<><rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="7.5" r="1.3"/></>),
+  "Acessórios": (<><path d="M6 8h12l-1 13H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></>),
 };
+function CategoryIcon({ name }: { name: string }) {
+  return (
+    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {CATEGORY_ICON_PATHS[name] ?? CATEGORY_ICON_PATHS["Acessórios"]}
+    </svg>
+  );
+}
 
 // Pílula de frete do card: sempre o frete REAL do produto.
 function freightLabel(p: Product): string {
@@ -612,7 +619,7 @@ export default function HomePage() {
               aria-pressed={category === c}
               onClick={() => pickCategory(c)}
             >
-              <span aria-hidden="true">{CATEGORY_ICONS[c] ?? "＋"}</span>
+              <CategoryIcon name={c} />
               {c === "todas" ? "Todas" : c}
             </button>
           ))}
