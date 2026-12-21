@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { doc, setDoc } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { subscriptionDocId } from "@/lib/pushServer";
 
 // Salva a inscrição de notificações push do navegador.
@@ -31,16 +30,16 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }
 
   try {
-    await setDoc(doc(db, "pushSubscriptions", subscriptionDocId(sub.endpoint)), {
+    await db.set("pushSubscriptions", subscriptionDocId(sub.endpoint), {
       endpoint: sub.endpoint,
       keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
       createdAt: new Date().toISOString(),
