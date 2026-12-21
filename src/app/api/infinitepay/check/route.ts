@@ -5,6 +5,7 @@ import {
   findOrderByCode,
   markOrderPaid,
 } from "@/lib/infinitepay";
+import { notifyLojinhaOrderPaid } from "@/lib/lojinhasServer";
 
 // Confirmação manual do pagamento (volta do cliente da InfinitePay).
 // POST { code, transaction_nsu, slug } -> { paid: boolean }.
@@ -25,6 +26,48 @@ export async function POST(req: Request) {
       { paid: false, error: "Código do pedido não informado." },
       { status: 400 }
     );
+  }
+
+  // Pedido de lojinha parceira (código LJ-): confirma em
+  // /payment_check e avisa o Worker p/ liberar na lojinha. Sem
+  // LOJINHAS_ADMIN_SECRET, não libera e o erro fica no log.
+  if (code.startsWith("LJ-")) {
+    try {
+      const result = await checkPayment({
+        order_nsu: code,
+        transaction_nsu,
+        slug,
+      });
+      if (!result.paid) return NextResponse.json({ paid: false });
+      const notified = await notifyLojinhaOrderPaid({
+        code,
+        transactionNsu: transaction_nsu,
+        slug,
+        captureMethod: result.capture_method,
+        installments: result.installments,
+      });
+      return NextResponse.json({
+        paid: true,
+        lojinhaNotified: notified.ok,
+        ...(notified.ok
+          ? {}
+          : {
+              error:
+                "Pagamento confirmado, mas a lojinha ainda não foi avisada. Avise a loja no WhatsApp com o código do pedido.",
+            }),
+      });
+    } catch (err) {
+      return NextResponse.json(
+        {
+          paid: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Não foi possível confirmar o pagamento.",
+        },
+        { status: 500 }
+      );
+    }
   }
 
   const db = getDb();
