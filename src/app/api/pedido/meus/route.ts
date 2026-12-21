@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { verifyCustomerIdToken } from "@/lib/firebaseAuthServer";
 import { toPublicOrder } from "@/lib/orderServer";
 import type { Order } from "@/lib/types";
@@ -30,18 +29,16 @@ export async function POST(req: Request) {
       { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
-  const snap = await getDocs(
-    query(collection(db, "orders"), where("customerUid", "==", customer.uid))
-  );
-  const orders = snap.docs
-    .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }) as Order)
+  const docs = await db.queryEq("orders", "customerUid", customer.uid);
+  const orders = docs
+    .map((d) => ({ id: d.id, ...(d.data as Omit<Order, "id">) }) as Order)
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 100)
     .map((o) => toPublicOrder(o, { includeAddress: true }));
