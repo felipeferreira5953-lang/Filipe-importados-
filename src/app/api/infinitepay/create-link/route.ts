@@ -6,19 +6,31 @@ import {
   findOrderByCode,
   hasInfinitePayApiKey,
 } from "@/lib/infinitepay";
+import { whatsappKey } from "@/lib/format";
+import { allowRequest, clientIp } from "@/lib/rateLimit";
 
-// Cria o link de pagamento do InfinitePay (Checkout Integrado) para um
-// pedido já criado no Firestore. POST { code } -> { url }.
-// O cliente é redirecionado para essa URL e paga com Pix (0%) ou cartão
-// em até 12x na página da InfinitePay. Se o InfinitePay não estiver
-// configurado, devolve 503 e o checkout cai no Pix manual (fallback).
+// (Re)cria o link de pagamento do InfinitePay (Checkout Integrado)
+// para um pedido já criado. POST { code, whatsapp } -> { url }.
+// O checkout novo já tenta criar o link em /api/checkout; esta rota
+// é o retry da página do pedido. Código sozinho NÃO basta: exige o
+// WhatsApp da compra, só p/ pedido aguardando pagamento, e devolve
+// o link existente em vez de gerar outro (sem spam de links).
+// Se o InfinitePay não estiver configurado, devolve 503 e o cliente
+// usa o Pix manual (fallback).
 export async function POST(req: Request) {
-  const { code } = (await req.json().catch(() => ({}))) as {
-    code?: string;
-  };
-  if (!code) {
+  if (!allowRequest(`create-link:${clientIp(req)}`, 20, 10 * 60 * 1000)) {
     return NextResponse.json(
-      { ok: false, error: "Código do pedido não informado." },
+      { ok: false, error: "Muitas tentativas seguidas. Espere um pouquinho." },
+      { status: 429 }
+    );
+  }
+  const { code, whatsapp } = (await req.json().catch(() => ({}))) as {
+    code?: string;
+    whatsapp?: string;
+  };
+  if (!code || !whatsapp) {
+    return NextResponse.json(
+      { ok: false, error: "Informe o código do pedido e o WhatsApp da compra." },
       { status: 400 }
     );
   }
@@ -31,14 +43,27 @@ export async function POST(req: Request) {
     );
   }
 
-  const found = await findOrderByCode(db, code);
-  if (!found) {
+  const found = await findOrderByCode(db, code.trim().toUpperCase());
+  if (
+    !found ||
+    whatsappKey(found.order.whatsapp || "") !== whatsappKey(whatsapp)
+  ) {
     return NextResponse.json(
-      { ok: false, error: "Pedido não encontrado." },
+      { ok: false, error: "Pedido não encontrado com esse código e WhatsApp." },
       { status: 404 }
     );
   }
   const { id, order } = found;
+
+  if (order.status !== "aguardando_pagamento") {
+    return NextResponse.json(
+      { ok: false, error: "Este pedido não está aguardando pagamento." },
+      { status: 409 }
+    );
+  }
+  if (order.infinitepayUrl) {
+    return NextResponse.json({ ok: true, url: order.infinitepayUrl });
+  }
 
   if (!order.items?.length || !(order.total > 0)) {
     return NextResponse.json(
