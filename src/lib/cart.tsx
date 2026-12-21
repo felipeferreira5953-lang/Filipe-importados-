@@ -117,14 +117,36 @@ export function useCart(): CartContextValue {
   return ctx;
 }
 
-// Link "Carrinho" do topo da loja, com o contador de itens.
-// O selo usa key={count}: toda vez que a quantidade muda ele é
-// remontado e a animação de pulso (CSS .cart-badge) toca de novo.
-export function CartLink() {
+// Link do carrinho com contador de itens, em três lugares:
+// "header" = Meu carrinho no topo (igual protótipo), "bottom" =
+// barra inferior fixa, "nav" = menu. O selo usa key={count}: toda
+// vez que a quantidade muda ele é remontado e a animação de pulso
+// (CSS .cart-badge) toca de novo.
+export function CartLink({
+  variant = "nav",
+}: {
+  variant?: "nav" | "header" | "bottom";
+}) {
   const { count } = useCart();
+  const iconSize = variant === "header" ? 30 : variant === "bottom" ? 24 : 18;
   return (
-    <Link href="/carrinho">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+    <Link
+      href="/carrinho"
+      className={
+        variant === "header"
+          ? "cart-link-header"
+          : variant === "bottom"
+            ? "cart-link-bottom"
+            : undefined
+      }
+      aria-label={`Meu carrinho, ${count} item(ns)`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width={iconSize}
+        height={iconSize}
+        aria-hidden="true"
+      >
         <path
           d="M3 4h2.2l2.3 12.2a1 1 0 0 0 1 .8h8.7a1 1 0 0 0 1-.8L20 8H6"
           fill="none"
@@ -136,9 +158,9 @@ export function CartLink() {
         <circle cx="10" cy="20.4" r="1.3" fill="currentColor" />
         <circle cx="17" cy="20.4" r="1.3" fill="currentColor" />
       </svg>
-      Carrinho
+      {variant === "header" ? "Meu carrinho" : "Carrinho"}
       {count > 0 ? (
-        <span key={count} className="cart-badge" aria-label={`${count} item(ns) no carrinho`}>
+        <span key={count} className="cart-badge" aria-hidden="true">
           {count}
         </span>
       ) : null}
