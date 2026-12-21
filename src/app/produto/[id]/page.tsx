@@ -120,7 +120,11 @@ export default async function ProductPage({ params }: Props) {
       {jsonLd ? (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{
+            // Nome/descrição são texto do lojista: sem escapar, um
+            // "</script>" no nome fecharia a tag e injetaria script.
+            __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+          }}
         />
       ) : null}
       <ProductClient />

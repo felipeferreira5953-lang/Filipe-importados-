@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { collection, deleteDoc, doc, getDocs } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
@@ -20,7 +21,10 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
-  if (req.headers.get("x-push-secret") !== secret) {
+  const given = req.headers.get("x-push-secret") || "";
+  const digest = (v: string) =>
+    createHmac("sha256", "fi-push-secret-check").update(v).digest();
+  if (!timingSafeEqual(digest(given), digest(secret))) {
     return NextResponse.json(
       { ok: false, error: "Não autorizado." },
       { status: 401 }
@@ -46,7 +50,9 @@ export async function POST(req: Request) {
     );
   }
   const url =
-    typeof body.url === "string" && body.url.startsWith("/")
+    typeof body.url === "string" &&
+    body.url.startsWith("/") &&
+    !body.url.startsWith("//")
       ? body.url
       : "/";
   const tag = typeof body.tag === "string" && body.tag ? body.tag : undefined;

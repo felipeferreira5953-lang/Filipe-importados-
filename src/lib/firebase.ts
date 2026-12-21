@@ -51,13 +51,12 @@ export function getAuthClient(): Auth | null {
   return auth;
 }
 
+// Só dados que PODEM ser públicos (vão para o navegador de
+// qualquer visitante). A chave Pix manual saiu daqui: ela fica só
+// no servidor (src/lib/pixServer.ts) e só é entregue ao comprador
+// depois de conferir código do pedido + WhatsApp.
 export const STORE = {
   whatsapp: process.env.NEXT_PUBLIC_STORE_WHATSAPP || "",
   shopeeUrl:
     process.env.NEXT_PUBLIC_SHOPEE_URL || "https://br.shp.ee/dwt9z4y3",
-  pixKey: process.env.NEXT_PUBLIC_PIX_KEY || "",
-  pixKeyType: process.env.NEXT_PUBLIC_PIX_KEY_TYPE || "CPF",
-  pixReceiverName: (
-    process.env.NEXT_PUBLIC_PIX_RECEIVER_NAME || "FILIPE IMPORTADOS"
-  ).slice(0, 25),
 };

@@ -98,6 +98,18 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  if (customer.whatsapp.length < 10 || customer.whatsapp.length > 13) {
+    return NextResponse.json(
+      { ok: false, error: "WhatsApp inválido (com DDD)." },
+      { status: 400 }
+    );
+  }
+  if (customer.cep.length !== 8) {
+    return NextResponse.json(
+      { ok: false, error: "Digite seu CEP completo (8 números)." },
+      { status: 400 }
+    );
+  }
   if (!freightRegion) {
     return NextResponse.json(
       {
@@ -143,6 +155,14 @@ export async function POST(req: Request) {
     freightToConfirm: Boolean(order.freightToConfirm),
     status: order.status ?? "aguardando_pagamento",
   };
+
+  // Pedido já pago/cancelado (retry idempotente depois do desfecho):
+  // NÃO gera link novo — pagar de novo um pedido encerrado travaria a
+  // confirmação no Worker. O cliente cai na página do pedido e vê o
+  // status real.
+  if (summary.status !== "aguardando_pagamento") {
+    return NextResponse.json({ ok: true, code: order.code, url: null, order: summary });
+  }
 
   // Valor mínimo do InfinitePay é R$ 1,00: abaixo disso, Pix manual.
   if (!(order.total >= 1)) {

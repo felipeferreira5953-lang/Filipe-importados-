@@ -16,11 +16,24 @@ import { LOJINHAS_DEFAULT_API_URL } from "./lojinhas";
 import type { FreightRegion, LojinhaOrder } from "./types";
 
 function lojinhasApiUrl(): string {
-  return (
+  const raw = (
     process.env.LOJINHAS_API_URL ||
     process.env.NEXT_PUBLIC_LOJINHAS_API_URL ||
     LOJINHAS_DEFAULT_API_URL
   ).replace(/\/+$/, "");
+  // O secret compartilhado vai no Authorization desta URL: http
+  // (fora localhost de dev) vazaria o segredo na rede.
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("LOJINHAS_API_URL inválida no servidor da loja.");
+  }
+  const isLocalhost = ["localhost", "127.0.0.1"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) {
+    throw new Error("LOJINHAS_API_URL precisa ser https:// no servidor da loja.");
+  }
+  return raw;
 }
 
 const TIMEOUT_MS = 10000;

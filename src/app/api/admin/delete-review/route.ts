@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { isAdminAuthed } from "@/lib/adminSession";
 import { deleteDoc, doc } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
 
 // Exclusão de avaliação pelo lojista.
 // POST { reviewId } -> { ok: true }.
-// Só o lojista (cookie "fi_admin", da senha do admin) pode chamar.
+// Só o lojista (cookie de sessão ASSINADO, da senha do admin) pode chamar.
 export async function POST(req: Request) {
-  const isAdmin = cookies().get("fi_admin")?.value === "1";
+  const isAdmin = isAdminAuthed();
   if (!isAdmin) {
     return NextResponse.json(
       { ok: false, error: "Acesso negado. Entre na área do lojista." },

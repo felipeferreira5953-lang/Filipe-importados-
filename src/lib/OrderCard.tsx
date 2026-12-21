@@ -4,9 +4,9 @@
 // sem conta) e em "Minha conta" (pedidos do cliente logado).
 
 import { brl } from "./format";
-import { ORDER_STATUS_LABELS, type Order } from "./types";
+import { ORDER_STATUS_LABELS, type PublicOrder } from "./types";
 
-export function OrderCard({ order: o }: { order: Order }) {
+export function OrderCard({ order: o }: { order: PublicOrder }) {
   return (
     <article className="card" style={{ marginTop: 16 }}>
       <div className="card-body">
@@ -47,7 +47,7 @@ export function OrderCard({ order: o }: { order: Order }) {
             </li>
           ))}
         </ul>
-        <p className="muted">Entrega: {o.address}</p>
+        {o.address ? <p className="muted">Entrega: {o.address}</p> : null}
         {o.trackingCode ? (
           <p>
             Rastreio: <strong>{o.trackingCode}</strong>{" "}

@@ -3,16 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-} from "firebase/firestore";
 import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
-import { brl, generateOrderCode, normalizeWhatsapp } from "@/lib/format";
+import {
+  brl,
+  normalizeWhatsapp,
+  orderWhatsappStorageKey,
+} from "@/lib/format";
 import { installmentOptions } from "@/lib/installments";
 import {
   ALL_UFS,
@@ -25,12 +23,7 @@ import {
   regionFromUF,
   type FreightBySize,
 } from "@/lib/freight";
-import type {
-  FreightQuoteOption,
-  FreightRegion,
-  Order,
-  OrderItem,
-} from "@/lib/types";
+import type { FreightQuoteOption, FreightRegion } from "@/lib/types";
 import {
   isLojinhaProduct,
   lojinhaWhatsappStorageKey,
@@ -53,6 +46,11 @@ export default function CartPage() {
   // se o cliente tentar de novo com o mesmo carrinho/WhatsApp, p/ o
   // Worker não duplicar o pedido.
   const lojinhaRequestRef = useRef<{ signature: string; id: string } | null>(
+    null
+  );
+  // Idempotência do checkout da loja própria: mesmo requestId p/ a
+  // mesma tentativa (duplo toque/retry não duplica o pedido).
+  const ownRequestRef = useRef<{ signature: string; id: string } | null>(
     null
   );
   // Conta OPCIONAL: logado, pré-preenche os dados salvos e o pedido
@@ -149,16 +147,18 @@ export default function CartPage() {
       cepDigits: string
     ): Promise<void> => {
       if (items.length === 0) return;
-      // Carrinho de lojinha: frete SÓ pela tabela da loja (por CEP/
+      // Carrinho de lojinha: frete SÓ pela tabela fixa (por CEP/
       // região e tamanho), sem Melhor Envio — os produtos D1 não
-      // estão no Firestore p/ a cotação real.
+      // estão no Firestore p/ a cotação real. A tabela é a MESMA que
+      // o Worker cobra (DEFAULT_FREIGHT_BY_SIZE), não a editável do
+      // Firestore: senão o total exibido diverge do total cobrado.
       if (items.every((i) => isLojinhaProduct(i.product))) {
         setQuoteOptions([]);
         setSelectedOptionId("");
         setQuoteSource("table");
         setFreight(
           freightForSizeRegion(
-            freightBySize,
+            DEFAULT_FREIGHT_BY_SIZE,
             largestSize(
               items
                 .filter(
@@ -355,16 +355,34 @@ export default function CartPage() {
       setSaving(true);
       try {
         const whatsappDigits = normalizeWhatsapp(whatsapp);
-        const signature = `${whatsappDigits}|${items
-          .map((i) => `${i.product.id}:${i.quantity}:${i.size ?? ""}`)
-          .join(",")}`;
+        // Assinatura completa: se o cliente corrigir nome/endereço/CEP
+        // e tentar de novo, é um pedido NOVO — reusar o requestId
+        // devolveria o pedido antigo, com endereço/frete velhos.
+        const signature = [
+          whatsappDigits,
+          name.trim(),
+          address.trim(),
+          cep.replace(/\D/g, ""),
+          cepRegion,
+          items
+            .map((i) => `${i.product.id}:${i.quantity}:${i.size ?? ""}`)
+            .join(","),
+        ].join("|");
         if (lojinhaRequestRef.current?.signature !== signature) {
           lojinhaRequestRef.current = {
             signature,
+            // O Worker exige UUID: o fallback também gera um UUID
+            // válido (navegador sem crypto.randomUUID).
             id:
               typeof crypto !== "undefined" && "randomUUID" in crypto
                 ? crypto.randomUUID()
-                : `lj-${Date.now()}-${Math.floor(Math.random() * 1e9)}`,
+                : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
+                    /[xy]/g,
+                    (c) => {
+                      const r = Math.floor(Math.random() * 16);
+                      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+                    }
+                  ),
           };
         }
         const res = await fetch("/api/lojinha/checkout", {
@@ -432,118 +450,105 @@ export default function CartPage() {
       return;
     }
 
-    const db = getDb();
-    if (!db) return setError("Firebase não configurado. Veja o README.");
-
+    // Checkout da loja própria: o pedido é criado NO SERVIDOR
+    // (/api/checkout), que recalcula preço, frete e estoque a
+    // partir do Firestore. O navegador manda só produto +
+    // quantidade + tamanho e os dados de entrega — preço/total da
+    // tela são só exibição. Guest igual a sempre; logado, o ID
+    // token vincula o pedido à conta (verificado no servidor).
     setSaving(true);
     try {
-      const code = generateOrderCode();
-      const orderItems: OrderItem[] = items.map((i) => ({
-        productId: i.product.id,
-        name: i.product.name,
-        price: i.product.price,
-        quantity: i.quantity,
-        ...(i.size ? { size: i.size } : {}),
-      }));
-
-      // O estoque NÃO baixa aqui: só VERIFICAMOS se ainda tem o
-      // suficiente para o pedido. A baixa acontece só quando o
-      // pagamento é confirmado (webhook/check do InfinitePay ou
-      // "Confirmar pagamento" do lojista), uma única vez por pedido.
-      // O estoque é um só por produto: soma as quantidades de todas
-      // as linhas dele (todos os tamanhos) antes de comparar.
-      const qtyByProduct = new Map<string, number>();
-      for (const item of items) {
-        qtyByProduct.set(
-          item.product.id,
-          (qtyByProduct.get(item.product.id) ?? 0) + item.quantity
+      const whatsappDigits = normalizeWhatsapp(whatsapp);
+      const cepDigits = cep.replace(/\D/g, "");
+      const signature = [
+        whatsappDigits,
+        name.trim(),
+        address.trim(),
+        cepDigits,
+        manualUf,
+        quoteSource === "melhorenvio" ? selectedOptionId : "",
+        items
+          .map((i) => `${i.product.id}:${i.quantity}:${i.size ?? ""}`)
+          .join(","),
+      ].join("|");
+      if (ownRequestRef.current?.signature !== signature) {
+        ownRequestRef.current = {
+          signature,
+          id:
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+                  const r = Math.floor(Math.random() * 16);
+                  return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+                }),
+        };
+      }
+      // Token da conta opcional: se falhar, compra como guest
+      // (conta nunca trava a venda).
+      const idToken = user
+        ? await user.getIdToken().catch(() => undefined)
+        : undefined;
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: ownRequestRef.current.id,
+          customer: {
+            name: name.trim(),
+            whatsapp: whatsappDigits,
+            address: address.trim(),
+            cep: cepDigits,
+            // UF manual só como reserva: o servidor deriva a região
+            // do CEP (ViaCEP) e só usa a UF se a consulta falhar lá.
+            ...(manualUf ? { uf: manualUf } : {}),
+          },
+          items: items.map((i) => ({
+            productId: i.product.id,
+            quantity: i.quantity,
+            ...(i.size ? { size: i.size } : {}),
+          })),
+          ...(quoteSource === "melhorenvio" && selectedOptionId
+            ? { freightOptionId: selectedOptionId }
+            : {}),
+          ...(idToken ? { idToken } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        url?: string | null;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.code) {
+        throw new Error(
+          data.error || "Não foi possível criar o pedido. Tente de novo."
         );
       }
-      for (const [productId, qty] of qtyByProduct) {
-        const snap = await getDoc(doc(db, "products", productId));
-        const stock = (snap.data()?.stock as number) ?? 0;
-        if (!snap.exists() || stock < qty) {
-          const name =
-            items.find((i) => i.product.id === productId)?.product.name ??
-            "produto";
-          throw new Error(`Estoque insuficiente para ${name}.`);
-        }
+      try {
+        sessionStorage.setItem(
+          orderWhatsappStorageKey(data.code),
+          whatsappDigits
+        );
+      } catch {
+        // Sem sessionStorage, a página do pedido pede o WhatsApp.
       }
-
-      // Total do pedido = produtos + frete (o frete vai no Pix e no
-      // InfinitePay, e o estoque continua baixando só na confirmação).
-      // Frete grátis ou a combinar: effectiveFreight é 0 e o pedido
-      // guarda frete 0; quando há frete a combinar, o pedido guarda
-      // a marcação p/ o lojista confirmar o frete no WhatsApp. Os
-      // campos de CEP/região só vão quando o cliente digitou o CEP.
-      // Quando o frete veio da cotação real, guarda também o serviço
-      // escolhido (ex.: "Correios PAC").
-      const cepDigits = cep.replace(/\D/g, "");
-      const chosenOption =
-        quoteSource === "melhorenvio"
-          ? quoteOptions.find((o) => o.id === selectedOptionId)
-          : undefined;
-      const order: Omit<Order, "id"> = {
-        code,
-        // Compra logada: vincula o pedido à conta do cliente p/
-        // aparecer em "Minha conta". Sem conta, sem estes campos.
-        ...(user ? { customerUid: user.uid } : {}),
-        ...(user?.email ? { customerEmail: user.email } : {}),
-        customerName: name.trim(),
-        whatsapp: normalizeWhatsapp(whatsapp),
-        address: address.trim(),
-        items: orderItems,
-        total: grandTotal,
-        status: "aguardando_pagamento",
-        paidMarkedByCustomer: false,
-        paymentProvider: "manual_pix",
-        stockDecremented: false,
-        freight: effectiveFreight ?? 0,
-        createdAt: Date.now(),
-        ...(anyFreightToConfirm ? { freightToConfirm: true } : {}),
-        ...(chosenOption ? { freightService: chosenOption.name } : {}),
-        ...(cepDigits ? { cep: cepDigits } : {}),
-        ...(cepUf ? { uf: cepUf } : {}),
-        ...(cepRegion ? { freightRegion: cepRegion } : {}),
-        ...(cepCity ? { freightCity: cepCity } : {}),
-      };
-      const ref = await addDoc(collection(db, "orders"), order);
-      void ref;
-      // Logado: guarda nome/WhatsApp/endereço/CEP desta compra na
-      // conta p/ a próxima vir preenchida. Se falhar, não trava o
-      // pedido — o pagamento segue normalmente.
       if (user) {
         void saveProfile({
           name: name.trim(),
-          whatsapp: normalizeWhatsapp(whatsapp),
+          whatsapp: whatsappDigits,
           address: address.trim(),
           ...(cepDigits ? { cep: cepDigits } : {}),
         }).catch(() => {});
       }
       clear();
-
-      // Pagamento automático via InfinitePay (Checkout Integrado):
-      // tenta criar o link e leva o cliente para pagar com Pix (0%)
-      // ou cartão em até 12x. Se o InfinitePay não estiver configurado
-      // ou falhar, NÃO trava o checkout — cai no Pix manual da
-      // página do pedido, como sempre funcionou.
-      try {
-        const res = await fetch("/api/infinitepay/create-link", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          url?: string;
-        };
-        if (res.ok && data.url) {
-          window.location.href = data.url;
-          return;
-        }
-      } catch {
-        // Cai no Pix manual abaixo.
+      // Link InfinitePay já criado pelo servidor: paga lá (Pix sem
+      // taxa ou cartão em até 12x). Sem link, cai no Pix manual da
+      // página do pedido, como sempre.
+      if (data.url) {
+        window.location.href = data.url;
+        return;
       }
-      router.push(`/pedido/${code}`);
+      router.push(`/pedido/${encodeURIComponent(data.code)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao criar o pedido.");
     } finally {

@@ -1,26 +1,43 @@
+import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import {
   addDoc,
   collection,
+  deleteField,
+  doc,
+  getDoc,
   getDocs,
   query,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
+import { isValidWhatsapp, whatsappKey } from "@/lib/format";
+import { allowRequest, clientIp } from "@/lib/rateLimit";
 
 // Envio de avaliação de produto.
 // POST { productId, name, whatsapp?, rating, comment }
 //   -> { ok: true, verified: boolean }
 //
 // Validação: nome 2–50 caracteres, nota 1–5, comentário 3–500
-// caracteres, WhatsApp opcional (só dígitos, 10–15).
+// caracteres, WhatsApp opcional válido (DDD + número), produto
+// precisa existir.
 // Verificação ("Compra verificada"): o WhatsApp informado bate com
-// um pedido com pagamento confirmado que contém este produto.
-// Sem WhatsApp, a avaliação é publicada sem o selo.
-// Se o mesmo WhatsApp já avaliou este produto, a avaliação é
-// atualizada em vez de duplicada.
+// um pedido com pagamento confirmado que contém este produto
+// (com ou sem DDI 55). Sem WhatsApp, publica sem o selo.
+// O WhatsApp NÃO é guardado em texto puro: só o hash dele, p/
+// verificar a compra e não duplicar a avaliação do mesmo número.
+// (Hash de telefone é reversível por força bruta offline — melhor
+// que texto puro no documento público, mas o fechamento de verdade
+// é regras fechadas + Admin SDK. Avaliações antigas com WhatsApp em
+// texto puro são migradas p/ hash quando o cliente avalia de novo.)
 export async function POST(req: Request) {
+  if (!allowRequest(`reviews:${clientIp(req)}`, 20, 10 * 60 * 1000)) {
+    return NextResponse.json(
+      { ok: false, error: "Muitas tentativas seguidas. Espere um pouquinho." },
+      { status: 429 }
+    );
+  }
   const body = (await req.json().catch(() => ({}))) as {
     productId?: string;
     name?: string;
@@ -29,13 +46,13 @@ export async function POST(req: Request) {
     comment?: string;
   };
 
-  const productId = String(body.productId || "").trim();
+  const productId = String(body.productId || "").trim().slice(0, 128);
   const name = String(body.name || "").trim();
   const comment = String(body.comment || "").trim();
   const rating = Number(body.rating);
-  const whatsapp = String(body.whatsapp || "").replace(/\D/g, "");
+  const whatsappRaw = String(body.whatsapp || "").trim();
 
-  if (!productId) {
+  if (!productId || productId.startsWith("lj:")) {
     return NextResponse.json(
       { ok: false, error: "Produto não informado." },
       { status: 400 }
@@ -59,12 +76,17 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 15)) {
+  if (whatsappRaw && !isValidWhatsapp(whatsappRaw)) {
     return NextResponse.json(
-      { ok: false, error: "WhatsApp inválido." },
+      { ok: false, error: "WhatsApp inválido (com DDD)." },
       { status: 400 }
     );
   }
+  const whatsappHash = whatsappRaw
+    ? createHash("sha256")
+        .update(`filipe-importados-review:${whatsappKey(whatsappRaw)}`)
+        .digest("hex")
+    : null;
 
   const db = getDb();
   if (!db) {
@@ -75,25 +97,38 @@ export async function POST(req: Request) {
   }
 
   try {
-    // Verificação: pedido pago com este WhatsApp contendo o produto.
-    // Só filtra por WhatsApp (um campo) p/ não precisar de índice
-    // composto; o resto é filtrado aqui no código.
-    let verified = false;
-    if (whatsapp) {
-      const ordersSnap = await getDocs(
-        query(collection(db, "orders"), where("whatsapp", "==", whatsapp))
+    const productSnap = await getDoc(doc(db, "products", productId));
+    if (!productSnap.exists()) {
+      return NextResponse.json(
+        { ok: false, error: "Produto não encontrado." },
+        { status: 404 }
       );
-      verified = ordersSnap.docs.some((d) => {
-        const o = d.data() as {
-          status?: string;
-          items?: { productId?: string }[];
-        };
-        return (
-          o.status === "pagamento_confirmado" &&
-          Array.isArray(o.items) &&
-          o.items.some((i) => i.productId === productId)
+    }
+
+    // Verificação: pedido pago com este WhatsApp contendo o produto.
+    // Pedidos antigos guardaram o número como digitado (com ou sem
+    // 55): consulta as duas formas. Só filtra por um campo p/ não
+    // precisar de índice composto; o resto é filtrado aqui.
+    let verified = false;
+    if (whatsappRaw) {
+      const key = whatsappKey(whatsappRaw);
+      for (const variant of [key, `55${key}`]) {
+        const ordersSnap = await getDocs(
+          query(collection(db, "orders"), where("whatsapp", "==", variant))
         );
-      });
+        verified = ordersSnap.docs.some((d) => {
+          const o = d.data() as {
+            status?: string;
+            items?: { productId?: string }[];
+          };
+          return (
+            o.status === "pagamento_confirmado" &&
+            Array.isArray(o.items) &&
+            o.items.some((i) => i.productId === productId)
+          );
+        });
+        if (verified) break;
+      }
     }
 
     const data = {
@@ -101,23 +136,35 @@ export async function POST(req: Request) {
       name,
       rating,
       comment,
-      whatsapp: whatsapp || null,
+      whatsappHash,
       verified,
       createdAt: Date.now(),
     };
 
-    // Mesmo WhatsApp + produto: atualiza a avaliação em vez de duplicar.
-    // Só filtra por WhatsApp (um campo) p/ não precisar de índice
-    // composto; o produto é filtrado aqui no código.
-    if (whatsapp) {
-      const existing = await getDocs(
-        query(collection(db, "reviews"), where("whatsapp", "==", whatsapp))
-      );
-      const same = existing.docs.find(
+    // Mesmo WhatsApp + produto: atualiza em vez de duplicar.
+    // Procura pelo hash (novo) e pelo texto puro (legado); ao
+    // atualizar um legado, apaga o WhatsApp em texto puro dele.
+    if (whatsappHash) {
+      const key = whatsappKey(whatsappRaw);
+      const candidates = [
+        ...(await getDocs(
+          query(
+            collection(db, "reviews"),
+            where("whatsappHash", "==", whatsappHash)
+          )
+        )).docs,
+        ...(await getDocs(
+          query(collection(db, "reviews"), where("whatsapp", "==", key))
+        )).docs,
+        ...(await getDocs(
+          query(collection(db, "reviews"), where("whatsapp", "==", `55${key}`))
+        )).docs,
+      ];
+      const same = candidates.find(
         (d) => (d.data() as { productId?: string }).productId === productId
       );
       if (same) {
-        await updateDoc(same.ref, data);
+        await updateDoc(same.ref, { ...data, whatsapp: deleteField() });
         return NextResponse.json({ ok: true, verified });
       }
     }
@@ -125,14 +172,12 @@ export async function POST(req: Request) {
     await addDoc(collection(db, "reviews"), data);
     return NextResponse.json({ ok: true, verified });
   } catch (err) {
+    console.error(
+      "Falha ao salvar avaliação:",
+      err instanceof Error ? err.message : err
+    );
     return NextResponse.json(
-      {
-        ok: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : "Não foi possível salvar a avaliação.",
-      },
+      { ok: false, error: "Não foi possível salvar a avaliação." },
       { status: 500 }
     );
   }

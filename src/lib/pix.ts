@@ -1,8 +1,9 @@
 // Geração do payload Pix "copia e cola" (padrão EMV / BR Code).
-// Usado apenas para o Pix MANUAL (fallback): o cliente paga com a chave
-// Pix do lojista (variável NEXT_PUBLIC_PIX_KEY). Não há verificação
-// automática no banco neste modo. O pagamento automático desta versão
-// é o InfinitePay (ver src/lib/infinitepay.ts); o Mercado Pago ficou
+// Usado apenas para o Pix MANUAL (fallback), e SÓ no servidor
+// (src/lib/pixServer.ts): a chave Pix do lojista não vai para o
+// navegador de qualquer visitante. Não há verificação automática
+// no banco neste modo. O pagamento automático desta versão é o
+// InfinitePay (ver src/lib/infinitepay.ts); o Mercado Pago ficou
 // só como alternativa futura — ver TODO_MERCADO_PAGO.md.
 
 function emv(id: string, value: string): string {

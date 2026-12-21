@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { isAdminAuthed } from "@/lib/adminSession";
 import { getDb } from "@/lib/firebase";
 import { confirmPaymentAndDecrementStock } from "@/lib/infinitepay";
 
 // Confirmação manual do pagamento pelo lojista (Pix manual).
 // POST { orderId } -> { ok: true, alreadyConfirmed?: boolean }.
 //
-// Só o lojista (cookie "fi_admin", da senha do admin) pode chamar.
+// Só o lojista (cookie de sessão ASSINADO, da senha do admin) pode chamar.
 // Usa a mesma transação da confirmação automática: marca o pedido
 // como pagamento_confirmado E baixa o estoque uma única vez.
 // Se o pedido já estava confirmado, não baixa o estoque de novo
 // (pedidos antigos, confirmados antes desta mudança, não são
 // alterados).
 export async function POST(req: Request) {
-  const isAdmin = cookies().get("fi_admin")?.value === "1";
+  const isAdmin = isAdminAuthed();
   if (!isAdmin) {
     return NextResponse.json(
       { ok: false, error: "Acesso negado. Entre na área do lojista." },

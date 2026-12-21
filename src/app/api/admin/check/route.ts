@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { isAdminAuthed } from "@/lib/adminSession";
 
 export async function GET() {
-  const isAdmin = cookies().get("fi_admin")?.value === "1";
-  return NextResponse.json({ ok: isAdmin });
+  return NextResponse.json({ ok: isAdminAuthed() });
 }

@@ -272,8 +272,25 @@ export async function confirmPaymentAndDecrementStock(
       throw new Error("Pedido não encontrado.");
     }
     const order = orderSnap.data() as Omit<Order, "id">;
-    if (order.status === "pagamento_confirmado") {
+    // Já pago (ou já avançado p/ preparação/envio/entrega): NÃO
+    // regride o status nem baixa o estoque de novo. Webhook/check
+    // repetidos depois que o lojista avançou o pedido caíam aqui e
+    // baixavam 2x. stockDecremented é a guarda principal; status
+    // além de aguardando_pagamento cobre pedidos antigos sem o campo.
+    if (order.stockDecremented || order.status !== "aguardando_pagamento") {
+      if (order.status === "cancelado" && !order.stockDecremented) {
+        throw new Error("Pedido cancelado não pode ser confirmado como pago.");
+      }
       return "already-confirmed" as const;
+    }
+
+    // Transação do Firestore exige TODAS as leituras antes das
+    // escritas: lê os produtos primeiro, escreve depois.
+    const items = order.items ?? [];
+    const productSnaps = [];
+    for (const item of items) {
+      const productRef = doc(db, "products", item.productId);
+      productSnaps.push({ item, productRef, snap: await tx.get(productRef) });
     }
 
     tx.update(orderRef, {
@@ -287,11 +304,9 @@ export async function confirmPaymentAndDecrementStock(
     // menor que a quantidade (ex.: venda manual paralela), zera o
     // produto em vez de deixar negativo — o pedido já foi pago,
     // então a baixa não pode travar a confirmação.
-    for (const item of order.items ?? []) {
-      const productRef = doc(db, "products", item.productId);
-      const productSnap = await tx.get(productRef);
-      if (!productSnap.exists()) continue;
-      const stock = (productSnap.data()?.stock as number) ?? 0;
+    for (const { item, productRef, snap } of productSnaps) {
+      if (!snap.exists()) continue;
+      const stock = (snap.data()?.stock as number) ?? 0;
       tx.update(productRef, { stock: Math.max(0, stock - item.quantity) });
     }
     return "confirmed" as const;

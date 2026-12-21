@@ -84,10 +84,20 @@ export async function POST(req: Request) {
         captureMethod: result.capture_method,
         installments: result.installments,
       });
+      if (!notified.ok) {
+        // Pago, mas a lojinha NÃO foi liberada: responder fora de 2xx
+        // p/ a InfinitePay reenviar o aviso (a confirmação é
+        // idempotente no Worker). Com 200, o pedido ficava pago e
+        // travado, só com erro no log.
+        return NextResponse.json(
+          { ok: false, paid: true, lojinhaNotified: false },
+          { status: 502 }
+        );
+      }
       return NextResponse.json({
         ok: true,
         paid: true,
-        lojinhaNotified: notified.ok,
+        lojinhaNotified: true,
       });
     } catch {
       return NextResponse.json({ ok: true, paid: false });
@@ -102,7 +112,7 @@ export async function POST(req: Request) {
   if (!found) {
     return NextResponse.json({ ok: true, ignored: true });
   }
-  if (found.order.status === "pagamento_confirmado") {
+  if (found.order.status !== "aguardando_pagamento" && found.order.status !== "cancelado") {
     return NextResponse.json({ ok: true, alreadyPaid: true });
   }
 

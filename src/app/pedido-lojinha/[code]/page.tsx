@@ -6,15 +6,16 @@
 // página pede o WhatsApp). Pagamento: InfinitePay automático
 // (volta com ?retorno=infinitepay e a loja confirma em
 // /api/infinitepay/check, que avisa o Worker) ou Pix manual de
-// fallback com a chave da loja (STORE.pixKey), confirmado pelo
-// lojista — nunca prazo fixo: o prazo é confirmado no WhatsApp.
+// fallback com a chave da loja (entregue pelo servidor em
+// /api/lojinha/pix só depois de conferir código + WhatsApp),
+// confirmado pelo lojista — nunca prazo fixo: o prazo é
+// confirmado no WhatsApp.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { STORE } from "@/lib/firebase";
 import { brl, whatsappLink } from "@/lib/format";
-import { buildPixPayload } from "@/lib/pix";
 import {
   fetchLojinhaOrder,
   lojinhaWhatsappStorageKey,
@@ -40,7 +41,11 @@ export default function LojinhaOrderPage({
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [qr, setQr] = useState("");
-  const [payload, setPayload] = useState("");
+  const [pix, setPix] = useState<{
+    key: string;
+    keyType: string;
+    payload: string;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
@@ -52,6 +57,21 @@ export default function LojinhaOrderPage({
       const found = await fetchLojinhaOrder(code, whats);
       if (!found) return false;
       setOrder(found);
+      // Pix manual só do servidor, depois da conferência código +
+      // WhatsApp (a chave não vai no JavaScript público).
+      try {
+        const res = await fetch("/api/lojinha/pix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, whatsapp: whats }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          pix?: { key: string; keyType: string; payload: string } | null;
+        };
+        setPix(data.pix ?? null);
+      } catch {
+        setPix(null);
+      }
       setNotFound(false);
       setNeedsWhatsapp(false);
       return true;
@@ -123,22 +143,18 @@ export default function LojinhaOrderPage({
 
   useEffect(() => {
     async function makeQr() {
-      if (!order || !STORE.pixKey) return;
+      if (!pix?.payload) {
+        setQr("");
+        return;
+      }
       try {
-        const pixPayload = buildPixPayload({
-          key: STORE.pixKey,
-          amount: order.total,
-          receiverName: STORE.pixReceiverName,
-          txid: order.code,
-        });
-        setQr(await QRCode.toDataURL(pixPayload));
-        setPayload(pixPayload);
+        setQr(await QRCode.toDataURL(pix.payload));
       } catch {
         setQr("");
       }
     }
     void makeQr();
-  }, [order]);
+  }, [pix]);
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
@@ -199,7 +215,11 @@ export default function LojinhaOrderPage({
   const freight = typeof order.freight === "number" ? order.freight : 0;
   const awaiting = !order.status || order.status === "aguardando_pagamento";
   const paid =
-    paymentConfirmed || order.status === "pagamento_confirmado";
+    paymentConfirmed ||
+    order.status === "pagamento_confirmado" ||
+    order.status === "em_preparacao" ||
+    order.status === "enviado" ||
+    order.status === "entregue";
   const waMessage = `Olá! Fiz o pedido ${order.code}${
     order.sellerName ? ` na lojinha ${order.sellerName}` : ""
   } pela Filipe Importados, no valor de ${brl(order.total)}.`;
@@ -267,9 +287,10 @@ export default function LojinhaOrderPage({
         ) : null}
         {paid ? (
           <p>
-            <strong>Pagamento confirmado!</strong> Obrigado pela compra. A
-            lojinha foi avisada e o prazo de entrega é confirmado no seu
-            WhatsApp.
+            <strong>Pagamento confirmado!</strong> Obrigado pela compra.{" "}
+            {paymentCheckError
+              ? "Estamos avisando a lojinha; se demorar, chame a loja no WhatsApp com o código do pedido."
+              : "A lojinha foi avisada e o prazo de entrega é confirmado no seu WhatsApp."}
           </p>
         ) : awaiting ? (
           <p>
@@ -296,26 +317,23 @@ export default function LojinhaOrderPage({
               a lojinha liberar o pedido.
             </p>
           </div>
-          {STORE.pixKey ? (
+          {pix ? (
             <>
               {qr ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={qr} alt="QR Code Pix" width={220} height={220} />
               ) : null}
               <p>
-                Chave Pix ({STORE.pixKeyType}):{" "}
-                <strong>{STORE.pixKey}</strong>
+                Chave Pix ({pix.keyType}): <strong>{pix.key}</strong>
               </p>
               <div className="pix-box">
-                {payload || "Gerando código Pix..."}
+                {pix.payload}
               </div>
               <p>
                 <button
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(
-                        payload || STORE.pixKey
-                      );
+                      await navigator.clipboard.writeText(pix.payload);
                       setCopied(true);
                     } catch {
                       setCopied(false);
@@ -329,8 +347,8 @@ export default function LojinhaOrderPage({
             </>
           ) : (
             <p className="muted">
-              Chave Pix não configurada pelo lojista ainda
-              (NEXT_PUBLIC_PIX_KEY).
+              Pix manual não configurado pelo lojista ainda. Fale com
+              a loja no WhatsApp com o código do pedido.
             </p>
           )}
           {STORE.whatsapp ? (
