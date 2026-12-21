@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { findOrderForCustomer } from "@/lib/orderServer";
 import { allowRequest, clientIp } from "@/lib/rateLimit";
 
@@ -32,10 +32,10 @@ export async function POST(req: Request) {
       { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
