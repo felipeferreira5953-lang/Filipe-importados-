@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import {
   checkPayment,
   findOrderByCode,
@@ -70,10 +70,13 @@ export async function POST(req: Request) {
     }
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { paid: false, error: "Firebase não configurado no servidor." },
+      {
+        paid: false,
+        error: configError ?? "Firebase não configurado no servidor.",
+      },
       { status: 500 }
     );
   }
