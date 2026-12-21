@@ -434,3 +434,60 @@ label { font-weight: 600; display: grid; gap: 6px; }
   .account-card { padding: 16px; }
   .nav { gap: 10px; }
 }
+
+/* ===== Visual marketplace estilo Shopee (21/12/2026) =====
+   Só camada visual: botões 3D em CSS puro (gradiente + brilho
+   interno + borda inferior), zero imagem de botão. Mascote panda
+   3D leve em /panda-mascote-3d.webp (21,5 KB). Branco/azul. */
+.brand-panda { width: 44px; height: 45px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 3px 5px rgba(11, 94, 215, 0.35)); }
+.hero-panda { width: 72px; height: 73px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+.header { background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%); border-bottom: 2px solid #bcd9ff; box-shadow: 0 4px 16px rgba(11, 94, 215, 0.14); }
+.brand { color: #0b5ed7; text-shadow: 0 1px 0 #fff; }
+.nav a, .nav-bell { padding: 8px 13px; border-radius: 999px; background: linear-gradient(180deg, #ffffff 0%, #e3f0ff 100%); border: 1px solid #bcd9ff; box-shadow: inset 0 1px 0 #fff, 0 3px 0 #bcd9ff, 0 5px 10px rgba(11, 94, 215, 0.14); transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.nav a:hover, .nav-bell:hover { transform: translateY(-1px); }
+.nav a:active, .nav-bell:active { transform: translateY(2px); box-shadow: inset 0 1px 0 #fff, 0 1px 0 #bcd9ff; }
+.nav-signout { background: none; border: none; box-shadow: none; padding: 0; }
+button, .hero-button, .social-button {
+  background: linear-gradient(180deg, #4da3ff 0%, #0b6bff 52%, #0a53bd 100%);
+  border-radius: 999px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(4, 47, 110, 0.35), 0 4px 0 #0848a8, 0 8px 16px rgba(11, 94, 215, 0.32);
+  text-shadow: 0 1px 1px rgba(4, 47, 110, 0.4);
+}
+button:hover, .hero-button:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(4, 47, 110, 0.35), 0 5px 0 #0848a8, 0 10px 20px rgba(11, 94, 215, 0.36); }
+button:active, .hero-button:active { transform: translateY(3px) scale(0.99); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 1px 0 #0848a8, 0 3px 8px rgba(11, 94, 215, 0.3); }
+button.secondary, .pill { background: linear-gradient(180deg, #ffffff 0%, #e3f0ff 100%); color: #0b5ed7; border: 1.5px solid #9ec9ff; box-shadow: inset 0 1px 0 #fff, 0 3px 0 #bcd9ff, 0 5px 10px rgba(11, 94, 215, 0.12); text-shadow: none; }
+.pill { padding: 9px 17px; font-weight: 700; }
+.pill:hover { filter: brightness(1.03); }
+.pill-active, button.pill-active { background: linear-gradient(180deg, #4da3ff 0%, #0b6bff 52%, #0a53bd 100%); color: #fff; border-color: #0a53bd; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(4, 47, 110, 0.35), 0 4px 0 #0848a8, 0 8px 16px rgba(11, 94, 215, 0.32); }
+.banner-dot { background: #b9d2f2; box-shadow: none; }
+.banner-dot-active { background: #0b6bff; box-shadow: none; }
+.hero { background: radial-gradient(560px 240px at 88% -10%, rgba(255, 255, 255, 0.35), transparent 60%), linear-gradient(120deg, #37b6ff 0%, #0b6bff 55%, #0848a8 100%); border: 1px solid #0a53bd; border-radius: 20px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 12px 28px rgba(11, 94, 215, 0.3); }
+.hero-brand { color: #fff; font-size: 1.4rem; }
+.hero-card { background: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%); border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 20px rgba(4, 47, 110, 0.3); }
+.hero-card .hero-button { background: linear-gradient(180deg, #ffffff 0%, #dbeeff 100%); color: #0b5ed7; text-shadow: none; box-shadow: inset 0 2px 0 #fff, 0 4px 0 #9ec9ff, 0 8px 16px rgba(4, 47, 110, 0.3); }
+.banner-card { background: radial-gradient(420px 180px at 88% -20%, rgba(255, 255, 255, 0.4), transparent 60%), linear-gradient(120deg, #37b6ff 0%, #0b6bff 60%, #0848a8 100%); border-radius: 20px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 10px 24px rgba(11, 94, 215, 0.28); }
+.banner-button { box-shadow: inset 0 1px 0 #fff, 0 3px 0 #9ec9ff, 0 5px 10px rgba(4, 47, 110, 0.25); }
+.banner-image { background: transparent; box-shadow: none; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(4, 47, 110, 0.4)); }
+.toolbar input { border: 2px solid #9ec9ff; border-radius: 999px; padding: 13px 20px; font-size: 1rem; background: #fff; box-shadow: inset 0 2px 6px rgba(11, 94, 215, 0.1), 0 4px 14px rgba(11, 94, 215, 0.14); }
+.toolbar input:focus { outline: none; border-color: #0b6bff; box-shadow: inset 0 2px 6px rgba(11, 94, 215, 0.1), 0 0 0 4px rgba(11, 107, 255, 0.18); }
+.card { border-radius: 16px; border-color: #d6e8ff; box-shadow: 0 3px 0 #d6e8ff, 0 8px 18px rgba(11, 94, 215, 0.1); }
+.product-card:hover { box-shadow: 0 4px 0 #bcd9ff, 0 16px 30px rgba(11, 94, 215, 0.2); }
+.product-price { color: #0b6bff; font-weight: 900; }
+.product-seller { margin: 0; font-size: 0.78rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.product-seller-check { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 999px; background: linear-gradient(180deg, #4da3ff, #0b6bff); color: #fff; font-size: 0.62rem; font-weight: 900; box-shadow: 0 2px 4px rgba(11, 94, 215, 0.35); flex-shrink: 0; }
+.social-button.shopee-button { background: linear-gradient(180deg, #f68a5c 0%, #ee4d2d 55%, #d63d1e 100%); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 4px 0 #a82c12, 0 8px 16px rgba(238, 77, 45, 0.3); }
+.social-button.whatsapp-button { background: linear-gradient(180deg, #4be381 0%, #25d366 55%, #1da851 100%); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 4px 0 #14803c, 0 8px 16px rgba(37, 211, 102, 0.3); }
+@media (prefers-color-scheme: dark) {
+  .header { background: linear-gradient(180deg, #10233d 0%, #0d1d33 100%); border-bottom-color: #24486e; }
+  .brand { text-shadow: none; }
+  .nav a, .nav-bell { background: linear-gradient(180deg, #16304f 0%, #10233d 100%); border-color: #24486e; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 0 #0a1626; }
+  button.secondary, .pill { background: linear-gradient(180deg, #16304f 0%, #10233d 100%); color: #7db8ff; border-color: #24486e; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 0 #0a1626; }
+  .toolbar input { background: var(--surface); }
+  .card { border-color: var(--border); box-shadow: 0 3px 0 #0a1626, 0 8px 18px rgba(0, 0, 0, 0.3); }
+}
+@media (max-width: 640px) {
+  .brand-panda { width: 38px; height: 39px; }
+  .brand { font-size: 1.15rem; }
+  .hero-panda { width: 60px; height: 61px; }
+  .nav a, .nav-bell { padding: 7px 10px; font-size: 0.9rem; }
+}

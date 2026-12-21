@@ -85,7 +85,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     title: "Filipe Importados",
     text: "Pix aprovado na hora • até 12x no cartão",
     button: "Ver produtos",
-    image: "/icons/icon-512.png",
+    image: "/panda-mascote-3d.webp",
     href: "#catalogo",
   },
   {
@@ -512,8 +512,15 @@ export default function HomePage() {
       <section className="hero">
         <div className="hero-main">
           <p className="hero-brand">
-            <span className="brand-logo hero-logo">FI</span> Filipe
-            Importados
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className="hero-panda"
+              src="/panda-mascote-3d.webp"
+              alt="Mascote panda da Filipe Importados"
+              width={72}
+              height={73}
+            />{" "}
+            Filipe Importados
           </p>
           <h1 className="hero-title">
             Produtos importados direto na sua casa
@@ -682,6 +689,12 @@ export default function HomePage() {
                 </Link>
               </h2>
               <p className="price product-price">{brl(p.price)}</p>
+              <p className="product-seller">
+                <span className="product-seller-check" aria-hidden="true">
+                  ✓
+                </span>{" "}
+                Filipe Importados
+              </p>
             </div>
           </article>
         ))}

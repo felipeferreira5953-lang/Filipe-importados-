@@ -89,9 +89,15 @@ gtag('config', 'G-9J6HKSS3HZ');`}
           <header className="header">
             <div className="header-inner">
               <Link className="brand" href="/">
-                <span className="brand-logo" aria-hidden="true">
-                  FI
-                </span>
+                {/* Mascote panda 3D leve (21,5 KB, fundo transparente) */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className="brand-panda"
+                  src="/panda-mascote-3d.webp"
+                  alt=""
+                  width={44}
+                  height={45}
+                />
                 Filipe Importados
               </Link>
               <nav className="nav">
@@ -237,38 +243,6 @@ gtag('config', 'G-9J6HKSS3HZ');`}
                   >
                     Nosso blog de achados
                   </a>
-                </p>
-              </div>
-              <div className="footer-block">
-                <p>
-                  <Link className="admin-button" href="/admin">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="18"
-                      height="18"
-                      aria-hidden="true"
-                    >
-                      <rect
-                        x="4.5"
-                        y="10.5"
-                        width="15"
-                        height="10"
-                        rx="2"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                      />
-                      <path
-                        d="M8 10.5V8a4 4 0 0 1 8 0v2.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                      <circle cx="12" cy="15.5" r="1.4" fill="currentColor" />
-                    </svg>
-                    Área do lojista
-                  </Link>
                 </p>
               </div>
             </div>
