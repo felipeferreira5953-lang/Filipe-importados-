@@ -7,12 +7,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, getDocs, query, where } from "firebase/firestore";
 import { useAuth } from "@/lib/auth";
-import { getDb } from "@/lib/firebase";
 import { formatCep } from "@/lib/freight";
 import { OrderCard } from "@/lib/OrderCard";
-import type { Order } from "@/lib/types";
+import type { PublicOrder } from "@/lib/types";
 
 export default function MinhaContaPage() {
   const router = useRouter();
@@ -21,7 +19,7 @@ export default function MinhaContaPage() {
   const [whatsapp, setWhatsapp] = useState("");
   const [cep, setCep] = useState("");
   const [address, setAddress] = useState("");
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<PublicOrder[]>([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -41,26 +39,25 @@ export default function MinhaContaPage() {
     setAddress(profile.address ?? "");
   }, [profile]);
 
-  // Pedidos DESTE cliente (vinculados pelo uid na compra logada).
-  // Ordena no aparelho p/ não precisar de índice composto.
+  // Pedidos DESTE cliente: busca no servidor com o ID token
+  // verificado (/api/pedido/meus) — o navegador não lê a coleção
+  // de pedidos direto.
   useEffect(() => {
     if (!user) return;
-    const db = getDb();
-    if (!db) {
-      setOrdersLoaded(true);
-      return;
-    }
     let cancelled = false;
-    getDocs(
-      query(collection(db, "orders"), where("customerUid", "==", user.uid))
-    )
-      .then((snap) => {
+    user
+      .getIdToken()
+      .then((idToken) =>
+        fetch("/api/pedido/meus", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        })
+      )
+      .then((res) => res.json().catch(() => ({})))
+      .then((data: { ok?: boolean; orders?: PublicOrder[] }) => {
         if (cancelled) return;
-        const list = snap.docs.map(
-          (d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) })
-        );
-        list.sort((a, b) => b.createdAt - a.createdAt);
-        setOrders(list);
+        setOrders(data.ok && Array.isArray(data.orders) ? data.orders : []);
       })
       .catch(() => {
         if (!cancelled) setOrders([]);
@@ -197,7 +194,7 @@ export default function MinhaContaPage() {
             <Link href="/">Ver produtos da loja</Link>
           </div>
         ) : (
-          orders.map((o) => <OrderCard key={o.id} order={o} />)
+          orders.map((o) => <OrderCard key={o.code} order={o} />)
         )}
       </section>
 
