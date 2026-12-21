@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { cache } from "react";
+import { fetchLojinhaProduct } from "@/lib/lojinhas";
 import ProductClient from "./ProductClient";
 import {
   SITE_NAME,
@@ -12,8 +14,31 @@ export const revalidate = 3600;
 
 type Props = { params: { id: string } };
 
+// Produto de lojinha ("lj:<uuid>") vem do Worker/D1; o do Felipe,
+// do Firestore (SEO). cache() evita buscar duas vezes na mesma
+// requisição (metadata + página).
+const loadProduct = cache(async (id: string) => {
+  if (id.startsWith("lj:")) {
+    const p = await fetchLojinhaProduct(id);
+    if (!p) return null;
+    return {
+      id: p.id,
+      name: p.name,
+      price: p.price,
+      category: p.category,
+      stock: p.stock,
+      photoUrl: p.photoUrl,
+      description: p.description,
+      createdAt: p.createdAt,
+      sellerName: p.sellerName,
+    };
+  }
+  const p = await fetchProductSeo(id);
+  return p ? { ...p, sellerName: undefined as string | undefined } : null;
+});
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const product = await fetchProductSeo(params.id);
+  const product = await loadProduct(params.id);
   if (!product) {
     return {
       title: `Produto | ${SITE_NAME}`,
@@ -49,10 +74,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProductPage({ params }: Props) {
-  const product = await fetchProductSeo(params.id);
+  const product = await loadProduct(params.id);
   let jsonLd: Record<string, unknown> | null = null;
   if (product) {
-    const { avg, count } = await fetchReviewStatsSeo(product.id);
+    const { avg, count } = product.sellerName
+      ? { avg: 0, count: 0 }
+      : await fetchReviewStatsSeo(product.id);
     jsonLd = {
       "@context": "https://schema.org",
       "@type": "Product",
@@ -61,7 +88,7 @@ export default async function ProductPage({ params }: Props) {
       ...(product.photoUrl ? { image: [product.photoUrl] } : {}),
       ...(product.category ? { category: product.category } : {}),
       sku: product.id,
-      brand: { "@type": "Brand", name: SITE_NAME },
+      brand: { "@type": "Brand", name: product.sellerName || SITE_NAME },
       offers: {
         "@type": "Offer",
         url: `${SITE_URL}/produto/${product.id}`,
@@ -71,7 +98,10 @@ export default async function ProductPage({ params }: Props) {
           product.stock > 0
             ? "https://schema.org/InStock"
             : "https://schema.org/OutOfStock",
-        seller: { "@type": "Organization", name: SITE_NAME },
+        seller: {
+          "@type": "Organization",
+          name: product.sellerName || SITE_NAME,
+        },
       },
       // Só com avaliações reais de clientes — nunca inventar.
       ...(count > 0

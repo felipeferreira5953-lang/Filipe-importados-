@@ -10,6 +10,7 @@ import { brl } from "@/lib/format";
 import type { Product, Review } from "@/lib/types";
 import { averageOf, loadReviews, submitReview } from "@/lib/reviews";
 import { Stars } from "@/lib/Stars";
+import { fetchLojinhaProduct, sellerNameOf } from "@/lib/lojinhas";
 
 // Página do produto: foto, preço, avaliações e formulário p/
 // o cliente avaliar. A avaliação com WhatsApp de um pedido pago
@@ -18,7 +19,7 @@ export default function ProductClient() {
   const params = useParams();
   const id = String(params.id || "");
   const router = useRouter();
-  const { add, items } = useCart();
+  const { add, items, notice } = useCart();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -41,8 +42,25 @@ export default function ProductClient() {
     };
   }, []);
 
+  const isLojinha = id.startsWith("lj:");
+
   useEffect(() => {
     async function load() {
+      // Produto de lojinha parceira: vem da API do Worker/D1, não do
+      // Firestore. Sem avaliações (a lojinha ainda não tem sistema de
+      // avaliação — nunca inventar estrela/selo).
+      if (id.startsWith("lj:")) {
+        try {
+          const found = await fetchLojinhaProduct(id);
+          if (!found) setNotFound(true);
+          else setProduct(found);
+        } catch {
+          setNotFound(true);
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
       const db = getDb();
       if (!db || !isFirebaseConfigured()) {
         setLoading(false);
@@ -75,7 +93,9 @@ export default function ProductClient() {
       .filter((i) => i.product.id === product.id)
       .reduce((s, i) => s + i.quantity, 0);
     if (inCartTotal >= product.stock) return;
-    add(product, selectedSize || undefined);
+    // Um lojista por pedido: se o carrinho é de outro lojista, o add
+    // bloqueia, mostra o aviso (notice) e nada é apagado.
+    if (!add(product, selectedSize || undefined)) return;
     setAdded(true);
     if (goToCartTimer.current) window.clearTimeout(goToCartTimer.current);
     goToCartTimer.current = window.setTimeout(() => {
@@ -167,6 +187,8 @@ export default function ProductClient() {
           ) : null}{" "}
           {product.origin === "Paraguai" ? (
             <span className="badge">🇵🇾 Importado do Paraguai</span>
+          ) : product.origin ? (
+            <span className="badge">Origem: {product.origin}</span>
           ) : null}{" "}
           {product.freeShipping ? (
             <span className="badge badge-free">Frete grátis</span>
@@ -177,7 +199,7 @@ export default function ProductClient() {
           <h1 style={{ margin: "8px 0", fontSize: "1.4rem" }}>
             {product.name}
           </h1>
-          {count > 0 ? (
+          {isLojinha ? null : count > 0 ? (
             <p style={{ margin: "4px 0" }}>
               <Stars value={avg} count={count} />
             </p>
@@ -186,12 +208,32 @@ export default function ProductClient() {
               Sem avaliações ainda — seja o primeiro a avaliar!
             </p>
           )}
+          <p className="product-seller" style={{ borderTop: "none", paddingTop: 0 }}>
+            <span className="product-seller-name">
+              Vendido por <strong>{sellerNameOf(product)}</strong>
+              {isLojinha ? " (lojinha parceira)" : ""}
+            </span>
+            <span
+              className="product-seller-check"
+              aria-label="Lojista verificado"
+              title="Lojista verificado"
+            >
+              ✓
+            </span>
+          </p>
           {product.description ? (
             <p className="muted">{product.description}</p>
           ) : null}
           <p className="price product-price">{brl(product.price)}</p>
           <p className="muted">
             {product.stock > 0 ? `Estoque: ${product.stock}` : "Esgotado"}
+          </p>
+          <p className="muted">
+            {product.freeShipping
+              ? "Frete grátis neste produto."
+              : product.freightToConfirm
+                ? "Frete a combinar: o valor do frete é confirmado no seu WhatsApp após a compra (não é cobrado no checkout)."
+                : "Frete calculado pelo seu CEP no carrinho, pela tabela da loja."}
           </p>
           {product.sizes && product.sizes.length > 0 ? (
             <div>
@@ -238,12 +280,21 @@ export default function ProductClient() {
                 ? "Escolha o tamanho"
                 : "Adicionar ao carrinho"}
           </button>
+          {notice ? (
+            <p className="warning" role="alert">
+              {notice}
+            </p>
+          ) : null}
           <p className="muted">
             Prazo de entrega: confirmamos no seu WhatsApp após a compra.
+            {isLojinha
+              ? " Um lojista por pedido: este produto é da lojinha acima."
+              : ""}
           </p>
         </div>
       </div>
 
+      {isLojinha ? null : (
       <section className="reviews">
         <h2>
           Avaliações {count > 0 ? `(${count})` : ""}
@@ -333,6 +384,7 @@ export default function ProductClient() {
           {formMsg ? <p className="muted">{formMsg}</p> : null}
         </form>
       </section>
+      )}
     </div>
   );
 }
