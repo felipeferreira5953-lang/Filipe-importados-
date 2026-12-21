@@ -13,11 +13,12 @@
 //    trava o checkout).
 // O token do Melhor Envio NUNCA vai para o cliente.
 
-import type { Firestore } from "firebase/firestore";
+import type { ServerDb } from "./firestoreServer";
 import {
   freightForSizeRegion,
   largestSize,
-  loadFreightSettings,
+  parseFreightBySize,
+  type FreightSettings,
 } from "./freight";
 import type {
   FreightQuoteOption,
@@ -57,8 +58,58 @@ function hasDimensions(p: Product): boolean {
  * Cota o frete dos itens que PAGAM frete (quem chama já separou
  * frete grátis/a combinar). Lista vazia = frete 0.
  */
+/**
+ * Configuração de frete lida no SERVIDOR (Admin SDK ou fallback):
+ * tabela pública settings/freight.bySize + CEP de origem privado
+ * settings_private/freight. Documento legado ainda não migrado pode
+ * ter o originCep dentro de settings/freight — ele é aceito como
+ * reserva até a migração de dados mover e apagar de lá. Se a
+ * leitura do privado falhar (ex.: regras fechadas sem service
+ * account — fora da ordem da virada), cai na tabela sem Melhor
+ * Envio em vez de quebrar o checkout.
+ */
+export async function loadFreightSettingsServer(
+  db: ServerDb
+): Promise<FreightSettings> {
+  let bySize = parseFreightBySize(undefined);
+  let legacyOriginCep = "";
+  try {
+    const snap = await db.getDoc("settings", "freight");
+    bySize = parseFreightBySize(snap.data?.bySize);
+    legacyOriginCep =
+      typeof snap.data?.originCep === "string"
+        ? snap.data.originCep.replace(/\D/g, "")
+        : "";
+  } catch {
+    // Tabela inicial: cotação continua pela tabela padrão.
+  }
+  let originCep = "";
+  let privateExists = false;
+  try {
+    const priv = await db.getDoc("settings_private", "freight");
+    privateExists = priv.exists;
+    originCep =
+      typeof priv.data?.originCep === "string"
+        ? priv.data.originCep.replace(/\D/g, "")
+        : "";
+  } catch {
+    // Sem acesso ao privado: usa o legado (se houver) abaixo.
+  }
+  // Documento privado existente manda (inclusive CEP apagado de
+  // propósito); o legado público só vale antes da migração.
+  const cep = privateExists
+    ? originCep
+    : originCep.length === 8
+      ? originCep
+      : legacyOriginCep;
+  return {
+    bySize,
+    ...(cep.length === 8 ? { originCep: cep } : {}),
+  };
+}
+
 export async function quoteFreight(opts: {
-  db: Firestore;
+  db: ServerDb;
   cepDigits: string;
   region: FreightRegion;
   shippable: { product: Product; quantity: number }[];
@@ -68,7 +119,7 @@ export async function quoteFreight(opts: {
     return { source: "table", freight: 0, region };
   }
 
-  const settings = await loadFreightSettings(db);
+  const settings = await loadFreightSettingsServer(db);
   const size = largestSize(shippable.map((e) => e.product));
   const tableQuote: FreightQuote = {
     source: "table",

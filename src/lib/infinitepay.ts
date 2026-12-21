@@ -30,15 +30,7 @@
 // (Vercel > Environment Variables, como Secret) e nunca a exponha
 // no front-end, em logs ou em respostas de API.
 
-import {
-  collection,
-  doc,
-  getDocs,
-  query,
-  runTransaction,
-  where,
-  type Firestore,
-} from "firebase/firestore";
+import type { ServerDb } from "@/lib/firestoreServer";
 import type { Order } from "@/lib/types";
 
 const API_BASE = "https://api.checkout.infinitepay.io";
@@ -209,27 +201,26 @@ export async function checkPayment(opts: {
 }
 
 // --- Firestore: localizar pedido por código e marcar como pago ---
-// Usado pelas rotas /api/infinitepay/*. As regras atuais do Firestore
-// permitem update em orders; NÃO há firebase-admin / service account
-// neste projeto e nenhum foi adicionado.
+// Usado pelas rotas /api/infinitepay/*, sempre pelo banco do
+// servidor (src/lib/firestoreServer.ts): Admin SDK quando a
+// service account está no ambiente, fallback SDK cliente enquanto
+// ela não está (regras ainda abertas).
 
 export async function findOrderByCode(
-  db: Firestore,
+  db: ServerDb,
   code: string
 ): Promise<{ id: string; order: Order } | null> {
-  const snap = await getDocs(
-    query(collection(db, "orders"), where("code", "==", code))
-  );
-  const docSnap = snap.docs[0];
+  const docs = await db.queryEq("orders", "code", code);
+  const docSnap = docs[0];
   if (!docSnap) return null;
   return {
     id: docSnap.id,
-    order: { id: docSnap.id, ...(docSnap.data() as Omit<Order, "id">) },
+    order: { id: docSnap.id, ...(docSnap.data as Omit<Order, "id">) },
   };
 }
 
 export async function markOrderPaid(
-  db: Firestore,
+  db: ServerDb,
   orderId: string,
   details: {
     transaction_nsu?: string;
@@ -261,17 +252,16 @@ export async function markOrderPaid(
 // baixado (ou foi baixado no checkout, no comportamento antigo).
 // Pedidos já existentes no Firestore não são alterados por aqui.
 export async function confirmPaymentAndDecrementStock(
-  db: Firestore,
+  db: ServerDb,
   orderId: string,
   patch: Record<string, unknown>
 ): Promise<"confirmed" | "already-confirmed"> {
-  return runTransaction(db, async (tx) => {
-    const orderRef = doc(db, "orders", orderId);
-    const orderSnap = await tx.get(orderRef);
-    if (!orderSnap.exists()) {
+  return db.runTransaction(async (tx) => {
+    const orderSnap = await tx.get("orders", orderId);
+    if (!orderSnap.exists) {
       throw new Error("Pedido não encontrado.");
     }
-    const order = orderSnap.data() as Omit<Order, "id">;
+    const order = orderSnap.data as Omit<Order, "id">;
     // Já pago (ou já avançado p/ preparação/envio/entrega): NÃO
     // regride o status nem baixa o estoque de novo. Webhook/check
     // repetidos depois que o lojista avançou o pedido caíam aqui e
@@ -289,11 +279,13 @@ export async function confirmPaymentAndDecrementStock(
     const items = order.items ?? [];
     const productSnaps = [];
     for (const item of items) {
-      const productRef = doc(db, "products", item.productId);
-      productSnaps.push({ item, productRef, snap: await tx.get(productRef) });
+      productSnaps.push({
+        item,
+        snap: await tx.get("products", item.productId),
+      });
     }
 
-    tx.update(orderRef, {
+    tx.update("orders", orderId, {
       ...patch,
       status: "pagamento_confirmado",
       paymentConfirmedAt: Date.now(),
@@ -304,10 +296,12 @@ export async function confirmPaymentAndDecrementStock(
     // menor que a quantidade (ex.: venda manual paralela), zera o
     // produto em vez de deixar negativo — o pedido já foi pago,
     // então a baixa não pode travar a confirmação.
-    for (const { item, productRef, snap } of productSnaps) {
-      if (!snap.exists()) continue;
-      const stock = (snap.data()?.stock as number) ?? 0;
-      tx.update(productRef, { stock: Math.max(0, stock - item.quantity) });
+    for (const { item, snap } of productSnaps) {
+      if (!snap.exists) continue;
+      const stock = (snap.data?.stock as number) ?? 0;
+      tx.update("products", item.productId, {
+        stock: Math.max(0, stock - item.quantity),
+      });
     }
     return "confirmed" as const;
   });

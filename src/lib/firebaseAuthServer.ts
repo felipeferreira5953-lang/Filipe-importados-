@@ -1,5 +1,8 @@
 // Verificação do ID token da conta OPCIONAL do cliente — SÓ
-// SERVIDOR, sem Admin SDK e sem credencial nova.
+// SERVIDOR. Continua manual (certificados públicos do Google) em
+// vez de Admin SDK Auth: funciona igual com e sem service account
+// no ambiente, e o vínculo customerUid grava pelo banco do
+// servidor (src/lib/firestoreServer.ts).
 //
 // O navegador manda o ID token do Firebase Auth (user.getIdToken())
 // e aqui conferimos assinatura (certificados públicos do Google),

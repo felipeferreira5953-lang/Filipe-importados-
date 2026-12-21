@@ -115,6 +115,27 @@ function requireAuth() {
   return auth;
 }
 
+/** Tetos de tamanho das regras fechadas (firestore.rules.novas,
+ *  validProfile): truncar aqui p/ o perfil nunca ser recusado
+ *  pelo Firestore depois da virada. */
+function clampProfile(profile: CustomerProfile): CustomerProfile {
+  return {
+    name: (profile.name ?? "").slice(0, 80),
+    ...(profile.email ? { email: profile.email.slice(0, 254) } : {}),
+    ...(profile.whatsapp
+      ? { whatsapp: profile.whatsapp.replace(/\D/g, "").slice(0, 15) }
+      : {}),
+    ...(profile.cep ? { cep: profile.cep.replace(/\D/g, "").slice(0, 9) } : {}),
+    ...(profile.address ? { address: profile.address.slice(0, 300) } : {}),
+    ...(typeof profile.createdAt === "number"
+      ? { createdAt: profile.createdAt }
+      : {}),
+    ...(typeof profile.updatedAt === "number"
+      ? { updatedAt: profile.updatedAt }
+      : {}),
+  };
+}
+
 /** Garante o documento users/{uid} do cliente e devolve o perfil.
  *  Na primeira entrada (cadastro ou Google), cria com nome/e-mail. */
 async function loadOrCreateProfile(user: User): Promise<CustomerProfile> {
@@ -134,11 +155,11 @@ async function loadOrCreateProfile(user: User): Promise<CustomerProfile> {
       email: data.email || fallback.email,
     };
   }
-  const profile: CustomerProfile = {
+  const profile = clampProfile({
     ...fallback,
     createdAt: Date.now(),
     updatedAt: Date.now(),
-  };
+  });
   await setDoc(ref, profile);
   return profile;
 }
@@ -197,12 +218,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       const db = getDb();
       if (db) {
-        const profile: CustomerProfile = {
+        const profile = clampProfile({
           name: cleanName,
           email: credential.user.email ?? email.trim(),
           createdAt: Date.now(),
           updatedAt: Date.now(),
-        };
+        });
         await setDoc(doc(db, "users", credential.user.uid), profile, {
           merge: true,
         });
@@ -234,12 +255,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user) return;
       const db = getDb();
       if (!db) return;
-      const next: CustomerProfile = {
+      const next = clampProfile({
         ...(profile ?? { name: "" }),
         ...data,
         email: user.email ?? data.email ?? profile?.email,
         updatedAt: Date.now(),
-      };
+      });
       await setDoc(doc(db, "users", user.uid), next, { merge: true });
       setProfile(next);
       if (next.name && next.name !== user.displayName) {
