@@ -5,6 +5,7 @@ import {
   findOrderByCode,
   markOrderPaid,
 } from "@/lib/infinitepay";
+import { notifyLojinhaOrderPaid } from "@/lib/lojinhasServer";
 
 // Webhook do InfinitePay (Checkout Integrado).
 //
@@ -55,6 +56,42 @@ export async function POST(req: Request) {
   // refunded, payment_failed.
   if (event && event !== "paid" && event !== "settled") {
     return NextResponse.json({ ok: true, ignored: true, event });
+  }
+
+  // Pedido de lojinha parceira (código LJ-): não existe no
+  // Firestore. Confirma em /payment_check igual ao pedido do Felipe
+  // e, pago, avisa o Worker (PATCH com secret) p/ a lojinha liberar.
+  // Sem LOJINHAS_ADMIN_SECRET o Worker NÃO é avisado e o erro fica
+  // registrado no log do servidor (notifyLojinhaOrderPaid) — a
+  // confirmação pode ser refeita pela rota /check.
+  if (code.startsWith("LJ-")) {
+    if (!transactionNsu && !slug) {
+      return NextResponse.json({ ok: true, ignored: true });
+    }
+    try {
+      const result = await checkPayment({
+        order_nsu: code,
+        transaction_nsu: transactionNsu,
+        slug,
+      });
+      if (!result.paid) {
+        return NextResponse.json({ ok: true, paid: false });
+      }
+      const notified = await notifyLojinhaOrderPaid({
+        code,
+        transactionNsu,
+        slug,
+        captureMethod: result.capture_method,
+        installments: result.installments,
+      });
+      return NextResponse.json({
+        ok: true,
+        paid: true,
+        lojinhaNotified: notified.ok,
+      });
+    } catch {
+      return NextResponse.json({ ok: true, paid: false });
+    }
   }
 
   const db = getDb();
