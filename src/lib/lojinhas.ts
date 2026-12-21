@@ -165,7 +165,13 @@ export async function fetchLojinhaProducts(): Promise<Product[]> {
 export async function fetchLojinhaProduct(
   storeId: string
 ): Promise<Product | null> {
-  const id = workerProductId(decodeURIComponent(storeId));
+  let decoded = storeId;
+  try {
+    decoded = decodeURIComponent(storeId);
+  } catch {
+    // id malformado na URL: usa como veio; a API responde 404.
+  }
+  const id = workerProductId(decoded);
   const data = (await fetchJson(
     `${LOJINHAS_API_URL}/api/public/products/${encodeURIComponent(id)}`
   )) as { ok?: boolean; product?: unknown } | null;
