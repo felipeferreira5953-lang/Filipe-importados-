@@ -31,9 +31,30 @@ import type {
   Order,
   OrderItem,
 } from "@/lib/types";
+import {
+  isLojinhaProduct,
+  lojinhaWhatsappStorageKey,
+  sellerKeyOf,
+  sellerNameOf,
+  workerProductId,
+} from "@/lib/lojinhas";
 
 export default function CartPage() {
-  const { items, total, setQty, remove, clear } = useCart();
+  const { items, total, setQty, remove, clear, notice } = useCart();
+  // Um lojista por pedido (o add já bloqueia misturar; aqui é a
+  // conferência final, inclusive p/ carrinho antigo salvo).
+  const sellerKeys = new Set(items.map((i) => sellerKeyOf(i.product)));
+  const mixedSellers = sellerKeys.size > 1;
+  const isLojinhaCart =
+    items.length > 0 && items.every((i) => isLojinhaProduct(i.product));
+  const cartSellerName =
+    items.length > 0 ? sellerNameOf(items[0].product) : "";
+  // Idempotência do checkout de lojinha: o mesmo requestId é reusado
+  // se o cliente tentar de novo com o mesmo carrinho/WhatsApp, p/ o
+  // Worker não duplicar o pedido.
+  const lojinhaRequestRef = useRef<{ signature: string; id: string } | null>(
+    null
+  );
   // Conta OPCIONAL: logado, pré-preenche os dados salvos e o pedido
   // guarda o uid. Sem conta, o checkout é exatamente o de sempre.
   const { user, profile, saveProfile } = useAuth();
@@ -128,6 +149,28 @@ export default function CartPage() {
       cepDigits: string
     ): Promise<void> => {
       if (items.length === 0) return;
+      // Carrinho de lojinha: frete SÓ pela tabela da loja (por CEP/
+      // região e tamanho), sem Melhor Envio — os produtos D1 não
+      // estão no Firestore p/ a cotação real.
+      if (items.every((i) => isLojinhaProduct(i.product))) {
+        setQuoteOptions([]);
+        setSelectedOptionId("");
+        setQuoteSource("table");
+        setFreight(
+          freightForSizeRegion(
+            freightBySize,
+            largestSize(
+              items
+                .filter(
+                  (i) => !i.product.freeShipping && !i.product.freightToConfirm
+                )
+                .map((i) => i.product)
+            ),
+            region
+          )
+        );
+        return;
+      }
       const myId = ++quoteReqId.current;
       setQuoting(true);
       try {
@@ -293,6 +336,102 @@ export default function CartPage() {
         "Digite seu CEP para calcular o frete (ou escolha o estado abaixo)."
       );
     }
+    if (mixedSellers) {
+      return setError(
+        "Um lojista por pedido: seu carrinho mistura produtos de lojistas diferentes. Remova os itens de um deles p/ finalizar."
+      );
+    }
+
+    // Checkout de lojinha parceira: o pedido é criado no Worker/D1
+    // pela rota do servidor (preço recalculado lá) e o pagamento é
+    // InfinitePay igual ao da loja, com Pix manual de fallback na
+    // página /pedido-lojinha/<code>. Não usa o Firestore.
+    if (isLojinhaCart) {
+      if (!cepRegion) {
+        return setError(
+          "Digite seu CEP para calcular o frete (ou escolha o estado abaixo)."
+        );
+      }
+      setSaving(true);
+      try {
+        const whatsappDigits = normalizeWhatsapp(whatsapp);
+        const signature = `${whatsappDigits}|${items
+          .map((i) => `${i.product.id}:${i.quantity}:${i.size ?? ""}`)
+          .join(",")}`;
+        if (lojinhaRequestRef.current?.signature !== signature) {
+          lojinhaRequestRef.current = {
+            signature,
+            id:
+              typeof crypto !== "undefined" && "randomUUID" in crypto
+                ? crypto.randomUUID()
+                : `lj-${Date.now()}-${Math.floor(Math.random() * 1e9)}`,
+          };
+        }
+        const res = await fetch("/api/lojinha/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId: lojinhaRequestRef.current.id,
+            customer: {
+              name: name.trim(),
+              whatsapp: whatsappDigits,
+              address: address.trim(),
+              cep: cep.replace(/\D/g, ""),
+            },
+            freightRegion: cepRegion,
+            items: items.map((i) => ({
+              productId: workerProductId(i.product.id),
+              quantity: i.quantity,
+              ...(i.size ? { size: i.size } : {}),
+            })),
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          code?: string;
+          url?: string | null;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.code) {
+          throw new Error(
+            data.error ||
+              "Não foi possível criar o pedido na lojinha. Tente de novo."
+          );
+        }
+        try {
+          sessionStorage.setItem(
+            lojinhaWhatsappStorageKey(data.code),
+            whatsappDigits
+          );
+        } catch {
+          // Sem sessionStorage, a página do pedido pede o WhatsApp.
+        }
+        if (user) {
+          void saveProfile({
+            name: name.trim(),
+            whatsapp: whatsappDigits,
+            address: address.trim(),
+            ...(cep.replace(/\D/g, "")
+              ? { cep: cep.replace(/\D/g, "") }
+              : {}),
+          }).catch(() => {});
+        }
+        clear();
+        if (data.url) {
+          window.location.href = data.url;
+          return;
+        }
+        router.push(`/pedido-lojinha/${encodeURIComponent(data.code)}`);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Erro ao criar o pedido."
+        );
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const db = getDb();
     if (!db) return setError("Firebase não configurado. Veja o README.");
 
@@ -415,6 +554,26 @@ export default function CartPage() {
   return (
     <div className="page-enter">
       <h1>Carrinho</h1>
+      {notice ? (
+        <p className="warning" role="alert">
+          {notice}
+        </p>
+      ) : null}
+      {items.length > 0 && !mixedSellers ? (
+        <p className="muted">
+          Pedido de <strong>{cartSellerName}</strong>
+          {isLojinhaCart
+            ? " (lojinha parceira) — um lojista por pedido."
+            : " — um lojista por pedido."}
+        </p>
+      ) : null}
+      {mixedSellers ? (
+        <p className="warning" role="alert">
+          Um lojista por pedido: este carrinho mistura produtos de
+          lojistas diferentes. Remova os itens de um deles p/ finalizar
+          — nada foi apagado.
+        </p>
+      ) : null}
       {items.length === 0 ? (
         <div className="notice">
           <p>Seu carrinho está vazio.</p>
@@ -442,7 +601,10 @@ export default function CartPage() {
                     ) : null}{" "}
                     {i.product.freightToConfirm ? (
                       <span className="badge">Frete a combinar</span>
-                    ) : null}
+                    ) : null}{" "}
+                    <span className="muted">
+                      {sellerNameOf(i.product)} ✓
+                    </span>
                   </td>
                   <td>
                     <div
@@ -557,9 +719,9 @@ export default function CartPage() {
                 {cepUf} ({cepRegion}): <strong>{brl(freight)}</strong>
               </p>
               <p className="muted">
-                Frete pela tabela da loja (por tamanho do produto) —
-                cadastre peso e dimensões do produto e o CEP de origem no
-                admin para cotar o frete real dos Correios.
+                {isLojinhaCart
+                  ? "Frete pela tabela da loja (por tamanho do produto e região do CEP)."
+                  : "Frete pela tabela da loja (por tamanho do produto) — cadastre peso e dimensões do produto e o CEP de origem no admin para cotar o frete real dos Correios."}
               </p>
             </>
           ) : (
@@ -721,7 +883,7 @@ export default function CartPage() {
               </>
             ) : null}
             {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-            {!isFirebaseConfigured() ? (
+            {!isLojinhaCart && !isFirebaseConfigured() ? (
               <p className="muted">
                 Firebase não configurado — o pedido não pode ser salvo ainda.
               </p>
