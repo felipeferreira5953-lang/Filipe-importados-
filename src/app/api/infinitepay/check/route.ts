@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       { status: 404 }
     );
   }
-  if (found.order.status === "pagamento_confirmado") {
+  if (found.order.status !== "aguardando_pagamento" && found.order.status !== "cancelado") {
     return NextResponse.json({ paid: true, alreadyPaid: true });
   }
 
