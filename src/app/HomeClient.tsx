@@ -6,7 +6,6 @@ import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, wh
 import type { DocumentData, Firestore, QueryDocumentSnapshot } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import { loadCategories } from "@/lib/categories";
-import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
@@ -279,8 +278,29 @@ function BannerCarousel({
   );
 }
 
+
+// Ícones das categorias em quadrados, iguais aos do protótipo.
+const CATEGORY_ICONS: Record<string, string> = {
+  todas: "▦",
+  "Eletrônicos": "◉",
+  Perfumes: "◆",
+  "Calçados": "◠",
+  Smartwatch: "▣",
+  "Fones de Ouvido": "🎧",
+  "Casa e Utilidades": "⌂",
+  "Beleza e Cuidados": "✿",
+  "Caixas de Som": "♪",
+  "Acessórios": "＋",
+};
+
+// Pílula de frete do card: sempre o frete REAL do produto.
+function freightLabel(p: Product): string {
+  if (p.freeShipping) return "Frete grátis";
+  if (p.freightToConfirm) return "Frete a combinar";
+  return "Frete pelo CEP";
+}
+
 export default function HomePage() {
-  const { count } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -509,104 +529,47 @@ export default function HomePage() {
 
   return (
     <div className="page-enter">
-      <section className="hero">
-        <div className="hero-main">
-          <p className="hero-brand">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              className="hero-panda"
-              src="/panda-mascote-3d.webp"
-              alt="Mascote panda da Filipe Importados"
-              width={72}
-              height={73}
-            />{" "}
-            Filipe Importados
-          </p>
-          <h1 className="hero-title">
-            Produtos importados direto na sua casa
-          </h1>
-          <p className="hero-text">
-            Grande variedade • Pagamento via Pix • Prazo confirmado no WhatsApp
-          </p>
-          <ul className="hero-badges" aria-label="Vantagens">
-            <li>
-              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" fill="#4d9fff" />
-                <path
-                  d="M8 12.5l2.5 2.5L16 9.5"
-                  stroke="#fff"
-                  strokeWidth="2"
-                  fill="none"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className="hero-badge-full">Frete calculado pelo CEP</span>
-              <span className="hero-badge-short">Frete pelo CEP</span>
-            </li>
-            <li>
-              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                <rect
-                  x="7"
-                  y="7"
-                  width="10"
-                  height="10"
-                  transform="rotate(45 12 12)"
-                  fill="#4d9fff"
-                />
-                <rect x="10.5" y="10.5" width="3" height="3" fill="#fff" />
-              </svg>
-              <span className="hero-badge-full">Pague com Pix</span>
-              <span className="hero-badge-short">Pague com Pix</span>
-            </li>
-            <li>
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M2 6h12v10H2z" fill="#4d9fff" />
-                <path d="M14 10h4l3.5 3.5V16h-7.5z" fill="#4d9fff" />
-                <circle cx="7" cy="18" r="1.8" fill="#fff" />
-                <circle cx="17" cy="18" r="1.8" fill="#fff" />
-              </svg>
-              <span className="hero-badge-full">Entrega em casa</span>
-              <span className="hero-badge-short">Entrega em casa</span>
-            </li>
-          </ul>
-        </div>
-        <aside className="hero-card">
-          <p className="hero-card-title">Confira o catálogo</p>
-          <a className="hero-button" href="#catalogo">
-            Ver produtos agora →
-          </a>
-        </aside>
-      </section>
-
-      <BannerCarousel onPickCategory={pickCategory} />
-
-      {!isFirebaseConfigured() && (
-        <div className="warning">
-          <strong>Loja ainda não configurada:</strong> configure as variáveis
-          do Firebase no arquivo <code>.env.local</code> (veja o README) para
-          os produtos aparecerem aqui.
-        </div>
-      )}
-
-      <div className="toolbar" id="catalogo">
+      {/* Busca igual protótipo: campo grande + botão azul de lupa,
+          logo abaixo do topo. A busca continua vendo o catálogo
+          inteiro (loadAll) como antes. */}
+      <form
+        className="search-row"
+        id="catalogo"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          document
+            .getElementById("recomendados")
+            ?.scrollIntoView({ behavior: "smooth" });
+        }}
+      >
         <input
-          placeholder="Buscar produto..."
+          type="search"
+          placeholder="Buscar produtos..."
+          aria-label="Buscar produtos"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-      </div>
+        <button type="submit" className="search-button" aria-label="Buscar">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.4" />
+            <path d="m15.5 15.5 5 5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+        </button>
+      </form>
 
+      {/* Categorias em quadrados arredondados roláveis, igual protótipo */}
       {categories.length > 1 && (
-        <div className="pills" aria-label="Filtrar por categoria">
+        <div className="cats" aria-label="Filtrar por categoria">
           {categories.map((c) => (
             <button
               key={c}
               type="button"
-              className={category === c ? "pill pill-active" : "pill"}
+              className={category === c ? "catbtn catbtn-active" : "catbtn"}
               aria-pressed={category === c}
               onClick={() => pickCategory(c)}
             >
+              <span aria-hidden="true">{CATEGORY_ICONS[c] ?? "＋"}</span>
               {c === "todas" ? "Todas" : c}
             </button>
           ))}
@@ -629,13 +592,48 @@ export default function HomePage() {
         </div>
       )}
 
-      <p className="muted">
-        {loading
-          ? "Carregando produtos..."
-          : search.trim() !== "" && hasMore
-            ? "Buscando em todos os produtos..."
-            : `Mostrando ${filtered.length} produto(s) — Carrinho: ${count} item(ns)`}
-      </p>
+      {/* Banner marketplace igual protótipo (primeiro banner visível) */}
+      <section className="banner-market" aria-label="Marketplace Filipe Importados — novidades em breve">
+        <small>NOVIDADES EM BREVE</small>
+        <h1>
+          Marketplace
+          <br />
+          Filipe Importados
+        </h1>
+        <p>Todos os produtos juntos, cada um com seu lojista.</p>
+        <a className="banner-market-button" href="#recomendados">
+          Ver agora ›
+        </a>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="banner-market-panda"
+          src="/panda-mascote-3d.webp"
+          alt=""
+          width={118}
+          height={120}
+          loading="lazy"
+        />
+      </section>
+
+      {!isFirebaseConfigured() && (
+        <div className="warning">
+          <strong>Loja ainda não configurada:</strong> configure as variáveis
+          do Firebase no arquivo <code>.env.local</code> (veja o README) para
+          os produtos aparecerem aqui.
+        </div>
+      )}
+
+      <h2 className="section-title" id="recomendados">
+        Recomendados para você
+      </h2>
+
+      {(loading || (search.trim() !== "" && hasMore)) && (
+        <p className="muted" role="status">
+          {loading
+            ? "Carregando produtos..."
+            : "Buscando em todos os produtos..."}
+        </p>
+      )}
 
       {!loading && products.length === 0 && (
         <div className="notice">
@@ -644,6 +642,13 @@ export default function HomePage() {
             O lojista ainda não cadastrou produtos. Volte em breve — os
             primeiros produtos serão cadastrados na área do lojista.
           </p>
+        </div>
+      )}
+
+      {!loading && products.length > 0 && filtered.length === 0 && (
+        <div className="notice">
+          <strong>Nenhum produto encontrado nesse filtro.</strong>
+          <p>Troque a categoria ou limpe a busca para ver tudo de novo.</p>
         </div>
       )}
 
@@ -667,37 +672,51 @@ export default function HomePage() {
               className="card product-card"
               style={{ animationDelay: `${Math.min(i, 9) * 40}ms` }}
             >
-            <Link
-              href={`/produto/${p.id}`}
-              aria-label={`Ver ${p.name}`}
-              className="product-photo-link"
-            >
-              {p.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="product-photo" src={p.photoUrl} alt={`${p.name} — ${p.category} na Filipe Importados`} loading="lazy" />
-              ) : (
-                <div className="product-photo-placeholder">Sem foto</div>
-              )}
-              {p.stock <= 0 ? (
-                <span className="product-soldout">Esgotado</span>
-              ) : null}
-            </Link>
-            <div className="card-body card-body-compact">
-              <h2 className="product-card-name">
-                <Link className="product-name-link" href={`/produto/${p.id}`}>
-                  {p.name}
-                </Link>
-              </h2>
-              <p className="price product-price">{brl(p.price)}</p>
-              <p className="product-seller">
-                <span className="product-seller-check" aria-hidden="true">
-                  ✓
-                </span>{" "}
-                Filipe Importados
-              </p>
-            </div>
-          </article>
-        ))}
+              <Link
+                href={`/produto/${p.id}`}
+                aria-label={`Ver ${p.name}`}
+                className="product-photo-link"
+              >
+                {p.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="product-photo"
+                    src={p.photoUrl}
+                    alt={`${p.name} — ${p.category} na Filipe Importados`}
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="product-photo-placeholder">
+                    Filipe Importados
+                  </div>
+                )}
+                {p.stock <= 0 ? (
+                  <span className="product-soldout">Esgotado</span>
+                ) : null}
+              </Link>
+              <div className="card-body card-body-compact">
+                <h3 className="product-card-name">
+                  <Link className="product-name-link" href={`/produto/${p.id}`}>
+                    {p.name}
+                  </Link>
+                </h3>
+                <p className="product-meta">
+                  <span>{p.category}</span>
+                  <span>{freightLabel(p)}</span>
+                </p>
+                <p className="price product-price">{brl(p.price)}</p>
+                <p className="product-seller">
+                  <span className="product-seller-avatar" aria-hidden="true">
+                    FI
+                  </span>
+                  <span className="product-seller-name">Filipe Importados</span>
+                  <span className="product-seller-check" aria-hidden="true">
+                    ✓
+                  </span>
+                </p>
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
@@ -719,6 +738,38 @@ export default function HomePage() {
           </button>
         </div>
       )}
+
+      {/* Lojinhas em breve: espaços de exemplo, sem cadastro aberto */}
+      <h2 className="section-title" id="lojinhas">
+        Lojinhas em breve
+      </h2>
+      <div className="lojinhas">
+        <div className="shop-card">
+          <b>Sua lojinha aqui</b>
+          <p>Link próprio + painel do lojista</p>
+          <p className="shop-strong">Comissão por venda</p>
+        </div>
+        <div className="shop-card">
+          <b>Dropshipping</b>
+          <p>Venda sem estoque, direto pro cliente</p>
+          <p>Exemplo de espaço</p>
+        </div>
+        <div className="shop-card">
+          <b>Repasse em dia fixo</b>
+          <p>Depois da entrega + prazo de arrependimento</p>
+          <p>Exemplo de espaço</p>
+        </div>
+        <div className="shop-card">
+          <b>Admin separado</b>
+          <p>Controle total, sem botão na loja</p>
+          <p>Exemplo de espaço</p>
+        </div>
+      </div>
+
+      {/* Carrossel de destaques existente, depois das lojinhas */}
+      <div style={{ marginTop: 26 }}>
+        <BannerCarousel onPickCategory={pickCategory} />
+      </div>
     </div>
   );
 }

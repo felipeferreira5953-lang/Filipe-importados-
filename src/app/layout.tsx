@@ -5,6 +5,7 @@ import "./globals.css";
 import { CartProvider, CartLink } from "@/lib/cart";
 import { AccountLink, AuthProvider } from "@/lib/auth";
 import { PushBell } from "@/lib/PushBell";
+import { BottomNav } from "@/lib/BottomNav";
 import { STORE } from "@/lib/firebase";
 
 export const metadata: Metadata = {
@@ -53,7 +54,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Filipe Importados",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   icons: {
     icon: "/favicon.png",
@@ -63,7 +64,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b5ed7",
+  themeColor: "#f4f9ff",
+  colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -88,18 +90,29 @@ gtag('config', 'G-9J6HKSS3HZ');`}
         <AuthProvider>
           <header className="header">
             <div className="header-inner">
-              <Link className="brand" href="/">
-                {/* Mascote panda 3D leve (21,5 KB, fundo transparente) */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  className="brand-panda"
-                  src="/panda-mascote-3d.webp"
-                  alt=""
-                  width={44}
-                  height={45}
-                />
-                Filipe Importados
+              <div className="header-top">
+              <Link className="brand" href="/" aria-label="Filipe Importados — início">
+                <span className="brand-panda-circle">
+                  {/* Mascote panda 3D leve (21,5 KB, fundo transparente) */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className="brand-panda"
+                    src="/panda-mascote-3d.webp"
+                    alt=""
+                    width={68}
+                    height={68}
+                  />
+                </span>
+                <span className="brand-logo-text">
+                  <span className="brand-name-1">Filipe</span>
+                  <span className="brand-name-2">Importados 🐾</span>
+                  <span className="brand-slogan">
+                    Produtos que você ama, mais perto de você
+                  </span>
+                </span>
               </Link>
+              <CartLink variant="header" />
+              </div>
               <nav className="nav">
                 <Link href="/">
                   <svg
@@ -142,7 +155,6 @@ gtag('config', 'G-9J6HKSS3HZ');`}
                   </svg>
                   Meus pedidos
                 </Link>
-                <CartLink />
                 <AccountLink />
                 <PushBell />
               </nav>
@@ -247,6 +259,7 @@ gtag('config', 'G-9J6HKSS3HZ');`}
               </div>
             </div>
           </footer>
+          <BottomNav />
         </AuthProvider>
         </CartProvider>
       </body>
