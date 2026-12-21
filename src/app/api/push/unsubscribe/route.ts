@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteDoc, doc } from "firebase/firestore";
-import { getDb } from "@/lib/firebase";
+import { getServerDb } from "@/lib/firestoreServer";
 import { subscriptionDocId } from "@/lib/pushServer";
 
 // Apaga a inscrição de notificações push do navegador.
@@ -16,18 +15,16 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const { db, configError } = getServerDb();
   if (!db) {
     return NextResponse.json(
-      { ok: false, error: "Firebase não configurado no servidor." },
+      { ok: false, error: configError ?? "Firebase não configurado no servidor." },
       { status: 500 }
     );
   }
 
   try {
-    await deleteDoc(
-      doc(db, "pushSubscriptions", subscriptionDocId(body.endpoint))
-    );
+    await db.delete("pushSubscriptions", subscriptionDocId(body.endpoint));
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
