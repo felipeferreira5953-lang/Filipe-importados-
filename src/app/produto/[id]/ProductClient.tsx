@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { doc, getDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
 import type { Product, Review } from "@/lib/types";
 import { averageOf, loadReviews, submitReview } from "@/lib/reviews";
 import { Stars } from "@/lib/Stars";
-import { fetchLojinhaProduct, sellerNameOf } from "@/lib/lojinhas";
+import { fetchLojinhaProduct, fetchLojinhaProducts, sellerNameOf } from "@/lib/lojinhas";
 import { toPublicProduct } from "@/lib/publicProduct";
 import {
   formatCep,
@@ -19,6 +19,32 @@ import {
   lookupCep,
   productSize,
 } from "@/lib/freight";
+
+// Descrição curta: primeiras frases da descrição existente (sem
+// inventar especificação), p/ quem decide rápido. Devolve também o
+// restante, p/ o texto completo não repetir o começo.
+function splitDescription(description?: string): { short: string; rest: string } {
+  const text = (description || "").trim();
+  if (!text) return { short: "", rest: "" };
+  const firstParagraph = text.split(/\n\s*\n/)[0].trim();
+  const sentences = firstParagraph.match(/[^.!?]+[.!?]+["')\]]*\s*/g) || [firstParagraph];
+  let short = "";
+  for (const sentence of sentences) {
+    if (short && (short.length >= 90 || short.length + sentence.length > 200)) break;
+    short += sentence;
+    if (short.length >= 90) break;
+  }
+  short = short.trim();
+  if (short.length > 200) short = short.slice(0, 197).trimEnd() + "…";
+  const rest = text.startsWith(short) ? text.slice(short.length).trim() : text;
+  return { short, rest: rest === text && short === text ? "" : rest };
+}
+
+function freightLabel(p: Product): string {
+  if (p.freeShipping) return "Frete grátis";
+  if (p.freightToConfirm) return "Frete a combinar";
+  return "Frete pelo CEP";
+}
 
 // Página do produto: foto, preço, avaliações e formulário p/
 // o cliente avaliar. A avaliação com WhatsApp de um pedido pago
@@ -33,6 +59,7 @@ export default function ProductClient() {
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [related, setRelated] = useState<Product[]>([]);
   const [added, setAdded] = useState(false);
   const [selectedSize, setSelectedSize] = useState("");
   const goToCartTimer = useRef<number | null>(null);
@@ -56,6 +83,9 @@ export default function ProductClient() {
   const isLojinha = id.startsWith("lj:");
 
   useEffect(() => {
+    setSelectedSize("");
+    setAdded(false);
+    setRelated([]);
     async function load() {
       // Produto de lojinha parceira: vem da API do Worker/D1, não do
       // Firestore. Sem avaliações (a lojinha ainda não tem sistema de
@@ -98,6 +128,54 @@ export default function ProductClient() {
     }
     load();
   }, [id]);
+
+  // Relacionados: mesma categoria, só cards p/ a página do produto
+  // (não adiciona ao carrinho, então não mistura lojistas). Leitura
+  // leve: no máximo 8 documentos, reaproveitando o índice da vitrine.
+  useEffect(() => {
+    if (!product) return;
+    let cancelled = false;
+    async function loadRelated() {
+      try {
+        let items: Product[] = [];
+        if (isLojinha) {
+          items = await fetchLojinhaProducts();
+        } else {
+          const db = getDb();
+          if (!db || !isFirebaseConfigured()) return;
+          const snap = await getDocs(
+            query(
+              collection(db, "products"),
+              where("category", "==", product!.category),
+              orderBy("createdAt", "desc"),
+              limit(8)
+            )
+          );
+          items = snap.docs
+            .map((d) => toPublicProduct(d.data(), d.id))
+            .filter((p): p is Product => p !== null);
+        }
+        if (cancelled) return;
+        setRelated(
+          items
+            .filter(
+              (p) =>
+                p.id !== product!.id &&
+                p.category === product!.category &&
+                p.stock > 0
+            )
+            .slice(0, 6)
+        );
+      } catch {
+        // Relacionados são um extra: se falhar, a página segue normal.
+      }
+    }
+    loadRelated();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
 
   function handleAdd() {
     if (!product) return;
@@ -203,6 +281,7 @@ export default function ProductClient() {
   }
 
   const { avg, count } = averageOf(reviews);
+  const { short: shortDesc, rest: restDesc } = splitDescription(product.description);
 
   return (
     <div className="page-enter">
@@ -239,6 +318,7 @@ export default function ProductClient() {
           <h1 style={{ margin: "8px 0", fontSize: "1.4rem" }}>
             {product.name}
           </h1>
+          {shortDesc ? <p className="product-short-desc">{shortDesc}</p> : null}
           {isLojinha ? null : count > 0 ? (
             <p style={{ margin: "4px 0" }}>
               <Stars value={avg} count={count} />
@@ -261,9 +341,7 @@ export default function ProductClient() {
               ✓
             </span>
           </p>
-          {product.description ? (
-            <p className="muted">{product.description}</p>
-          ) : null}
+          {restDesc ? <p className="muted">{restDesc}</p> : null}
           <p className="price product-detail-price">{brl(product.price)}</p>
           <p className="product-pay-line">
             no Pix ou cartão em até 12x de {brl(product.price / 12)}
@@ -445,6 +523,40 @@ export default function ProductClient() {
                 : "Comprar agora"}
         </button>
       </div>
+
+      {related.length > 0 ? (
+        <section className="related-section" aria-label="Você também pode gostar">
+          <h2 className="section-title">Você também pode gostar</h2>
+          <div className="grid">
+            {related.map((p) => (
+              <article key={p.id} className="card product-card">
+                <Link href={`/produto/${p.id}`} aria-label={`Ver ${p.name}`} className="product-photo-link">
+                  {p.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="product-photo" src={p.photoUrl} alt={`${p.name} — ${p.category} na Filipe Importados`} loading="lazy" />
+                  ) : (
+                    <div className="product-photo-placeholder">Filipe Importados</div>
+                  )}
+                </Link>
+                <div className="card-body card-body-compact">
+                  <h3 className="product-card-name">
+                    <Link className="product-name-link" href={`/produto/${p.id}`}>{p.name}</Link>
+                  </h3>
+                  <p className="product-meta">
+                    <span>{p.category}</span>
+                    <span>{freightLabel(p)}</span>
+                  </p>
+                  <p className="price product-price">{brl(p.price)}</p>
+                  <p className="product-seller">
+                    <span className="product-seller-name">{sellerNameOf(p)}</span>
+                    <span className="product-seller-check" aria-label="Lojista verificado" title="Lojista verificado">✓</span>
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {isLojinha ? null : (
       <section className="reviews">
