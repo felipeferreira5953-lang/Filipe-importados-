@@ -23,21 +23,54 @@ import {
 // Descrição curta: primeiras frases da descrição existente (sem
 // inventar especificação), p/ quem decide rápido. Devolve também o
 // restante, p/ o texto completo não repetir o começo.
+// Ponto entre dígitos (Bluetooth 5.3, 1.53", ANC 4.0) NÃO é fim de
+// frase — só corta em . ! ? seguido de espaço/fim, nunca no meio de
+// um número, e o restante sempre começa em palavra inteira.
 function splitDescription(description?: string): { short: string; rest: string } {
   const text = (description || "").trim();
   if (!text) return { short: "", rest: "" };
-  const firstParagraph = text.split(/\n\s*\n/)[0].trim();
-  const sentences = firstParagraph.match(/[^.!?]+[.!?]+["')\]]*\s*/g) || [firstParagraph];
-  let short = "";
-  for (const sentence of sentences) {
-    if (short && (short.length >= 90 || short.length + sentence.length > 200)) break;
-    short += sentence;
-    if (short.length >= 90) break;
+
+  // Fins de frase (índice logo após a pontuação e fechos).
+  const ends: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch !== "." && ch !== "!" && ch !== "?") continue;
+    // Decimal/versão: dígito dos dois lados (5.3) não encerra frase.
+    if (ch === "." && /\d/.test(text[i - 1] || "") && /\d/.test(text[i + 1] || "")) continue;
+    // Reticências contam como um fim só.
+    let j = i;
+    while (j + 1 < text.length && text[j + 1] === ".") j++;
+    // Fechos depois da pontuação: aspas, parêntese, colchete.
+    let k = j + 1;
+    while (k < text.length && "\"')\]]".includes(text[k])) k++;
+    // Só é fim de frase se depois vem espaço, quebra ou o fim do texto.
+    if (k >= text.length || /\s/.test(text[k])) ends.push(k);
+    i = j;
   }
-  short = short.trim();
-  if (short.length > 200) short = short.slice(0, 197).trimEnd() + "…";
-  const rest = text.startsWith(short) ? text.slice(short.length).trim() : text;
-  return { short, rest: rest === text && short === text ? "" : rest };
+  if (ends.length === 0 || ends[ends.length - 1] < text.length) ends.push(text.length);
+
+  // Frases completas até ~90 caracteres, sem passar de 230.
+  let shortEnd = 0;
+  let prev = 0;
+  for (const end of ends) {
+    const sentenceLen = text.slice(prev, end).trim().length;
+    const currentLen = text.slice(0, shortEnd).trim().length;
+    if (shortEnd && (currentLen >= 90 || currentLen + 1 + sentenceLen > 200)) break;
+    shortEnd = end;
+    prev = end;
+    if (text.slice(0, shortEnd).trim().length >= 90) break;
+  }
+
+  let short = text.slice(0, shortEnd).trim();
+  if (short.length > 230) {
+    // Primeira frase longa demais: corta em palavra inteira e o
+    // texto completo abaixo segue inteiro (sem fragmento solto).
+    const cut = short.slice(0, 227);
+    short = cut.slice(0, Math.max(cut.lastIndexOf(" "), 0)).trimEnd() + "…";
+    return { short, rest: text };
+  }
+  const rest = text.slice(shortEnd).trim();
+  return { short, rest };
 }
 
 function freightLabel(p: Product): string {
