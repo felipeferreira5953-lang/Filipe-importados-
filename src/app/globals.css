@@ -577,3 +577,24 @@ input, select, textarea { background: #fff; color: #0b2a5b; }
   .sticky-buy-button.added { background: var(--success); }
   .sticky-buy-button:disabled { opacity: 0.55; }
 }
+
+/* Ajuste tela do produto igual ao desenho aprovado (23/12/2026 noite) */
+.freight-box-row { display: flex; gap: 10px; align-items: flex-start; }
+.freight-box-icon { color: #0b6bff; flex-shrink: 0; margin-top: 2px; }
+.freight-box-main { flex: 1; min-width: 0; }
+.freight-cep-row { display: flex; gap: 8px; margin-top: 8px; }
+.freight-cep-input { flex: 1; min-width: 0; min-height: 44px; border: 1.5px solid #cfe6ff; border-radius: 10px; padding: 0 12px; font-size: 1rem; }
+.freight-cep-button { min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 800; }
+.freight-box-result { margin: 8px 0 0; font-weight: 700; color: #0b2a5b; font-size: 0.92rem; }
+.freight-box-deadline { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: #157347; font-weight: 700; font-size: 0.9rem; }
+.trust-seals { display: flex; flex-wrap: nowrap; gap: 12px; justify-content: space-around; margin: 10px 0 2px; }
+.trust-seals li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; background: none; border: none; border-radius: 0; padding: 0; flex: 1; }
+.trust-seal-icon { width: 48px; height: 48px; border-radius: 50%; background: #eaf3ff; color: #0b6bff; display: flex; align-items: center; justify-content: center; }
+.trust-seal-icon-whats { background: #e6f7ec; color: #157347; }
+.trust-seal-label { font-weight: 800; color: #0b2a5b; font-size: 0.85rem; line-height: 1.2; }
+.trust-seal-sub { font-weight: 500; color: #44566e; font-size: 0.75rem; }
+.buy-actions .add-button { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; width: 100%; }
+.whatsapp-button { gap: 8px; border-radius: 12px; background: #22c55e; border-color: #16a34a; color: #fff; width: 100%; }
+@media (max-width: 699px) {
+  .page-enter { padding-bottom: 150px; }
+}
