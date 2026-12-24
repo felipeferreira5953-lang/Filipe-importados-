@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
-import { getDb, isFirebaseConfigured } from "@/lib/firebase";
+import { getDb, isFirebaseConfigured, STORE } from "@/lib/firebase";
 import { useCart } from "@/lib/cart";
 import { brl } from "@/lib/format";
 import type { Product, Review } from "@/lib/types";
@@ -230,17 +230,45 @@ export default function ProductClient() {
           {product.description ? (
             <p className="muted">{product.description}</p>
           ) : null}
-          <p className="price product-price">{brl(product.price)}</p>
-          <p className="muted">
-            {product.stock > 0 ? `Estoque: ${product.stock}` : "Esgotado"}
+          <p className="price product-detail-price">{brl(product.price)}</p>
+          <p className="product-pay-line">
+            Pix ou cartão até 12x
+            <span className="muted">
+              {" "}
+              · {product.stock > 0 ? "em estoque" : "esgotado"}
+            </span>
           </p>
-          <p className="muted">
-            {product.freeShipping
-              ? "Frete grátis neste produto."
-              : product.freightToConfirm
-                ? "Frete a combinar: o valor do frete é confirmado no seu WhatsApp após a compra (não é cobrado no checkout)."
-                : "Frete calculado pelo seu CEP no carrinho, pela tabela da loja."}
-          </p>
+          <div className="freight-box">
+            <p className="freight-box-title">
+              {product.freeShipping
+                ? "Frete grátis neste produto"
+                : product.freightToConfirm
+                  ? "Frete a combinar"
+                  : "Frete calculado pelo seu CEP"}
+            </p>
+            <p className="muted freight-box-text">
+              {product.freeShipping
+                ? "Você não paga frete neste item."
+                : product.freightToConfirm
+                  ? "O valor do frete é confirmado no seu WhatsApp após a compra — não é cobrado no checkout."
+                  : "O valor aparece no carrinho, pela tabela da loja, antes de você pagar."}{" "}
+              Prazo de entrega confirmado no WhatsApp após a compra.
+            </p>
+          </div>
+          <ul className="trust-seals" aria-label="Garantias da compra">
+            <li>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></svg>
+              Compra protegida
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+              Arrependimento em 7 dias
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+              Atendimento no WhatsApp
+            </li>
+          </ul>
           {product.sizes && product.sizes.length > 0 ? (
             <div>
               <p style={{ margin: "8px 0 6px", fontWeight: 600 }}>
@@ -268,36 +296,93 @@ export default function ProductClient() {
               ) : null}
             </div>
           ) : null}
-          <button
-            className={added ? "add-button added" : "add-button"}
-            disabled={
-              product.stock <= 0 ||
-              (product.sizes !== undefined &&
-                product.sizes.length > 0 &&
-                !selectedSize)
-            }
-            onClick={handleAdd}
-          >
-            {added
-              ? "Adicionado ✓"
-              : product.sizes !== undefined &&
+          <div className="buy-actions">
+            <button
+              className={added ? "add-button added" : "add-button"}
+              disabled={
+                product.stock <= 0 ||
+                (product.sizes !== undefined &&
                   product.sizes.length > 0 &&
-                  !selectedSize
-                ? "Escolha o tamanho"
-                : "Adicionar ao carrinho"}
-          </button>
+                  !selectedSize)
+              }
+              onClick={handleAdd}
+            >
+              {added
+                ? "Adicionado ✓"
+                : product.stock <= 0
+                  ? "Esgotado"
+                  : product.sizes !== undefined &&
+                      product.sizes.length > 0 &&
+                      !selectedSize
+                    ? "Escolha o tamanho"
+                    : "Comprar agora"}
+            </button>
+            {STORE.whatsapp ? (
+              <a
+                className="whatsapp-button"
+                href={`https://wa.me/${STORE.whatsapp}?text=${encodeURIComponent(
+                  `Olá! Tenho interesse neste produto da Filipe Importados: ${product.name} (${brl(product.price)})`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Pedir no WhatsApp
+              </a>
+            ) : null}
+          </div>
           {notice ? (
             <p className="warning" role="alert">
               {notice}
             </p>
           ) : null}
-          <p className="muted">
-            Prazo de entrega: confirmamos no seu WhatsApp após a compra.
-            {isLojinha
-              ? " Um lojista por pedido: este produto é da lojinha acima."
-              : ""}
-          </p>
+          {isLojinha ? (
+            <p className="muted">
+              Um lojista por pedido: este produto é da lojinha acima.
+            </p>
+          ) : null}
         </div>
+      </div>
+
+      {/* Barra de compra fixa no celular, acima da navegação inferior */}
+      <div className="sticky-buy" aria-label="Comprar este produto">
+        <div className="sticky-buy-price">
+          <strong>{brl(product.price)}</strong>
+          <span>Pix ou cartão até 12x</span>
+        </div>
+        {STORE.whatsapp ? (
+          <a
+            className="sticky-buy-whats"
+            href={`https://wa.me/${STORE.whatsapp}?text=${encodeURIComponent(
+              `Olá! Tenho interesse neste produto da Filipe Importados: ${product.name} (${brl(product.price)})`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Pedir no WhatsApp"
+          >
+            WhatsApp
+          </a>
+        ) : null}
+        <button
+          type="button"
+          className={added ? "sticky-buy-button added" : "sticky-buy-button"}
+          disabled={
+            product.stock <= 0 ||
+            (product.sizes !== undefined &&
+              product.sizes.length > 0 &&
+              !selectedSize)
+          }
+          onClick={handleAdd}
+        >
+          {added
+            ? "Adicionado ✓"
+            : product.stock <= 0
+              ? "Esgotado"
+              : product.sizes !== undefined &&
+                  product.sizes.length > 0 &&
+                  !selectedSize
+                ? "Escolha o tamanho"
+                : "Comprar agora"}
+        </button>
       </div>
 
       {isLojinha ? null : (
