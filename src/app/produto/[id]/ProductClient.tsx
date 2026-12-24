@@ -26,51 +26,37 @@ import {
 // Ponto entre dígitos (Bluetooth 5.3, 1.53", ANC 4.0) NÃO é fim de
 // frase — só corta em . ! ? seguido de espaço/fim, nunca no meio de
 // um número, e o restante sempre começa em palavra inteira.
-function splitDescription(description?: string): { short: string; rest: string } {
-  const text = (description || "").trim();
-  if (!text) return { short: "", rest: "" };
-
-  // Fins de frase (índice logo após a pontuação e fechos).
+function splitDescription(description?: string): { short: string; full: string; hasMore: boolean } {
+  const full = (description || "").trim();
+  if (!full) return { short: "", full: "", hasMore: false };
+  // Descrição curta já cabe: mostra completa direto, sem botão.
+  if (full.length <= 140) return { short: full, full, hasMore: false };
+  // Prévia: primeiras frases completas até ~110 caracteres.
+  // Ponto entre dígitos (Bluetooth 5.3, 1.53") não encerra frase.
   const ends: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  for (let i = 0; i < full.length; i++) {
+    const ch = full[i];
     if (ch !== "." && ch !== "!" && ch !== "?") continue;
-    // Decimal/versão: dígito dos dois lados (5.3) não encerra frase.
-    if (ch === "." && /\d/.test(text[i - 1] || "") && /\d/.test(text[i + 1] || "")) continue;
-    // Reticências contam como um fim só.
+    if (ch === "." && /\d/.test(full[i - 1] || "") && /\d/.test(full[i + 1] || "")) continue;
     let j = i;
-    while (j + 1 < text.length && text[j + 1] === ".") j++;
-    // Fechos depois da pontuação: aspas, parêntese, colchete.
+    while (j + 1 < full.length && full[j + 1] === ".") j++;
     let k = j + 1;
-    while (k < text.length && "\"')\]]".includes(text[k])) k++;
-    // Só é fim de frase se depois vem espaço, quebra ou o fim do texto.
-    if (k >= text.length || /\s/.test(text[k])) ends.push(k);
+    while (k < full.length && "\"')\]]".includes(full[k])) k++;
+    if (k >= full.length || /\s/.test(full[k])) ends.push(k);
     i = j;
   }
-  if (ends.length === 0 || ends[ends.length - 1] < text.length) ends.push(text.length);
-
-  // Frases completas até ~90 caracteres, sem passar de 230.
   let shortEnd = 0;
-  let prev = 0;
   for (const end of ends) {
-    const sentenceLen = text.slice(prev, end).trim().length;
-    const currentLen = text.slice(0, shortEnd).trim().length;
-    if (shortEnd && (currentLen >= 90 || currentLen + 1 + sentenceLen > 200)) break;
+    if (end > 130) break;
     shortEnd = end;
-    prev = end;
-    if (text.slice(0, shortEnd).trim().length >= 90) break;
+    if (shortEnd >= 80) break;
   }
-
-  let short = text.slice(0, shortEnd).trim();
-  if (short.length > 230) {
-    // Primeira frase longa demais: corta em palavra inteira e o
-    // texto completo abaixo segue inteiro (sem fragmento solto).
-    const cut = short.slice(0, 227);
+  let short = shortEnd ? full.slice(0, shortEnd).trim() : "";
+  if (!short) {
+    const cut = full.slice(0, 110);
     short = cut.slice(0, Math.max(cut.lastIndexOf(" "), 0)).trimEnd() + "…";
-    return { short, rest: text };
   }
-  const rest = text.slice(shortEnd).trim();
-  return { short, rest };
+  return { short, full, hasMore: true };
 }
 
 function freightLabel(p: Product): string {
@@ -95,6 +81,7 @@ export default function ProductClient() {
   const [related, setRelated] = useState<Product[]>([]);
   const [added, setAdded] = useState(false);
   const [selectedSize, setSelectedSize] = useState("");
+  const [showFullDesc, setShowFullDesc] = useState(false);
   const goToCartTimer = useRef<number | null>(null);
 
   const [name, setName] = useState("");
@@ -118,6 +105,7 @@ export default function ProductClient() {
   useEffect(() => {
     setSelectedSize("");
     setAdded(false);
+    setShowFullDesc(false);
     setRelated([]);
     async function load() {
       // Produto de lojinha parceira: vem da API do Worker/D1, não do
@@ -314,7 +302,7 @@ export default function ProductClient() {
   }
 
   const { avg, count } = averageOf(reviews);
-  const { short: shortDesc, rest: restDesc } = splitDescription(product.description);
+  const { short: shortDesc, full: fullDesc, hasMore: descHasMore } = splitDescription(product.description);
 
   return (
     <div className="page-enter">
@@ -374,7 +362,25 @@ export default function ProductClient() {
               ✓
             </span>
           </p>
-          {restDesc ? <p className="muted">{restDesc}</p> : null}
+          {descHasMore ? (
+            <div className="more-info">
+              <button
+                type="button"
+                className="more-info-button"
+                aria-expanded={showFullDesc}
+                aria-controls="product-full-desc"
+                onClick={() => setShowFullDesc((v) => !v)}
+              >
+                {showFullDesc ? "Menos informações" : "Mais informações"}
+                <span className={showFullDesc ? "more-info-chevron open" : "more-info-chevron"} aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                </span>
+              </button>
+              {showFullDesc ? (
+                <p className="muted more-info-text" id="product-full-desc">{fullDesc}</p>
+              ) : null}
+            </div>
+          ) : null}
           <p className="price product-detail-price">{brl(product.price)}</p>
           <p className="product-pay-line">
             no Pix ou cartão em até 12x de {brl(product.price / 12)}
