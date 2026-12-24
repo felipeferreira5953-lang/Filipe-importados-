@@ -598,3 +598,7 @@ input, select, textarea { background: #fff; color: #0b2a5b; }
 @media (max-width: 699px) {
   .page-enter { padding-bottom: 150px; }
 }
+
+/* Descrição curta + relacionados na tela do produto (23/12/2026) */
+.product-short-desc { margin: 0 0 6px; color: #33475e; font-size: 1rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.related-section { margin-top: 8px; }
