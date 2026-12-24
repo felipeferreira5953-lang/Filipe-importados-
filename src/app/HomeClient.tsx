@@ -57,6 +57,40 @@ async function fetchPage(
   };
 }
 
+// Busca: lê o RESTANTE da categoria numa viagem só (sem limit),
+// a partir do último documento já lido. Lê exatamente os mesmos
+// documentos que as páginas de 5 leriam — mesma quantidade de
+// leituras no Firestore, só sem as idas e vindas que travavam o
+// "Buscando..." quando um lote falhava no caminho.
+async function fetchRest(
+  db: Firestore,
+  after: QueryDocumentSnapshot<DocumentData> | null,
+  category: string
+): Promise<{ items: Product[]; last: QueryDocumentSnapshot<DocumentData> | null }> {
+  const snap = await getDocs(
+    query(
+      collection(db, "products"),
+      ...(category !== "todas" ? [where("category", "==", category)] : []),
+      orderBy("createdAt", "desc"),
+      ...(after ? [startAfter(after)] : [])
+    )
+  );
+  const items = snap.docs
+    .map((d) => toPublicProduct(d.data(), d.id))
+    .filter((p): p is Product => p !== null);
+  return { items, last: snap.docs[snap.docs.length - 1] ?? after };
+}
+
+// Normaliza p/ busca sem acento: "tenis" acha "Tênis" e "camera"
+// acha "Câmera", do jeito que o cliente digita no celular.
+function normalizeText(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 // Categorias da loja: aparecem desde a abertura, sem esperar o
 // banco carregar, p/ a fileira de pílulas não surgir do nada e
 // empurrar a vitrine p/ baixo (era isso que parecia bug na abertura).
@@ -341,6 +375,11 @@ export default function HomePage() {
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Busca carregando o catálogo inteiro (uma viagem só). O aviso
+  // "Buscando..." depende DESTE estado, não de hasMore: se a
+  // leitura falhar, o aviso desliga e mostra o que já achou.
+  const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   // Produtos já vistos nesta visita (de todas as páginas e categorias):
   // as pílulas de categoria/subcategoria são montadas a partir deles,
   // p/ não sumirem quando a categoria muda e a vitrine recomeça.
@@ -430,27 +469,30 @@ export default function HomePage() {
     }
   }, [appendPage, addSeen]);
 
-  // Carrega o restante da categoria atual, página por página. Usado
-  // quando o cliente busca, p/ a busca ver tudo.
+  // Carrega o restante da categoria atual numa viagem só. Usado
+  // quando o cliente busca, p/ a busca ver tudo. Se falhar, desliga
+  // o "Buscando...", mantém o que já achou e avisa — nunca trava.
+  // Não tenta de novo sozinho (searchFailed) p/ não entrar em loop;
+  // trocar de categoria ou limpar a busca libera nova tentativa.
   const loadAll = useCallback(async () => {
-    if (loadingAllRef.current) return;
+    if (loadingAllRef.current || !hasMoreRef.current) return;
     const db = getDb();
     if (!db) return;
+    const cat = categoryRef.current;
     loadingAllRef.current = true;
+    setSearching(true);
     try {
-      while (hasMoreRef.current) {
-        const page = await fetchPage(
-          db,
-          lastDocRef.current,
-          categoryRef.current
-        );
-        appendPage(page);
-        addSeen(page.items);
-      }
+      const rest = await fetchRest(db, lastDocRef.current, cat);
+      // Categoria trocou no caminho: descarta, a nova vitrine manda.
+      if (categoryRef.current !== cat) return;
+      appendPage({ items: rest.items, last: rest.last, more: false });
+      addSeen(rest.items);
+      setSearchFailed(false);
     } catch {
-      // Mantém os produtos já carregados.
+      if (categoryRef.current === cat) setSearchFailed(true);
     } finally {
       loadingAllRef.current = false;
+      setSearching(false);
     }
   }, [appendPage, addSeen]);
 
@@ -467,6 +509,7 @@ export default function HomePage() {
       }
       loadingRef.current = true;
       setLoading(true);
+      setSearchFailed(false);
       setProducts([]);
       lastDocRef.current = null;
       setLastDoc(null);
@@ -509,12 +552,14 @@ export default function HomePage() {
       subcategory === "todas" ||
       sub === subcategory ||
       sub === "Unissex";
-    const q = search.trim().toLowerCase();
+    const q = normalizeText(search);
     const okSearch =
       !q ||
-      p.name.toLowerCase().includes(q) ||
-      (p.description || "").toLowerCase().includes(q) ||
-      sellerNameOf(p).toLowerCase().includes(q);
+      normalizeText(p.name).includes(q) ||
+      normalizeText(p.category || "").includes(q) ||
+      normalizeText(p.subcategory || "").includes(q) ||
+      normalizeText(p.description || "").includes(q) ||
+      normalizeText(sellerNameOf(p)).includes(q);
     return okCategory && okSubcategory && okSearch;
   };
   const filtered = products.filter(matchesFilter);
@@ -530,7 +575,8 @@ export default function HomePage() {
   // próxima página sozinho.
   useEffect(() => {
     if (loading) return;
-    if (search.trim() !== "" && hasMore) {
+    if (search.trim() === "" && searchFailed) setSearchFailed(false);
+    if (search.trim() !== "" && hasMore && !searchFailed) {
       loadAll();
     } else if (filtering && hasMore && filtered.length === 0) {
       loadMore();
@@ -543,6 +589,7 @@ export default function HomePage() {
     loading,
     filtering,
     filtered.length,
+    searchFailed,
     loadAll,
     loadMore,
   ]);
@@ -678,11 +725,19 @@ export default function HomePage() {
         Recomendados para você
       </h2>
 
-      {(loading || (search.trim() !== "" && hasMore)) && (
+      {(loading || searching) && (
         <p className="muted" role="status">
           {loading
             ? "Carregando produtos..."
             : "Buscando em todos os produtos..."}
+        </p>
+      )}
+
+      {searchFailed && search.trim() !== "" && (
+        <p className="muted" role="status">
+          Não consegui carregar todos os produtos agora — mostrando o
+          que já achei. Toque em “Ver mais produtos” ou tente de novo
+          em instantes.
         </p>
       )}
 
