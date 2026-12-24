@@ -12,6 +12,13 @@ import { averageOf, loadReviews, submitReview } from "@/lib/reviews";
 import { Stars } from "@/lib/Stars";
 import { fetchLojinhaProduct, sellerNameOf } from "@/lib/lojinhas";
 import { toPublicProduct } from "@/lib/publicProduct";
+import {
+  formatCep,
+  freightForSizeRegion,
+  loadFreightSettings,
+  lookupCep,
+  productSize,
+} from "@/lib/freight";
 
 // Página do produto: foto, preço, avaliações e formulário p/
 // o cliente avaliar. A avaliação com WhatsApp de um pedido pago
@@ -36,6 +43,9 @@ export default function ProductClient() {
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [formMsg, setFormMsg] = useState("");
+  const [cep, setCep] = useState("");
+  const [freightMsg, setFreightMsg] = useState("");
+  const [calculatingFreight, setCalculatingFreight] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -107,6 +117,30 @@ export default function ProductClient() {
     goToCartTimer.current = window.setTimeout(() => {
       router.push("/carrinho");
     }, 650);
+  }
+
+  async function handleFreightCalc() {
+    if (!product) return;
+    setCalculatingFreight(true);
+    setFreightMsg("");
+    try {
+      const found = await lookupCep(cep);
+      const settings = await loadFreightSettings();
+      const value = freightForSizeRegion(
+        settings.bySize,
+        productSize(product),
+        found.region
+      );
+      setFreightMsg(
+        `Frete para ${found.city}/${found.uf}: ${brl(value)} (tabela da loja, confirmado no carrinho)`
+      );
+    } catch (e) {
+      setFreightMsg(
+        e instanceof Error ? e.message.replace("Escolha o estado abaixo.", "Confira o CEP e tente de novo.") : "Não consegui consultar o CEP agora."
+      );
+    } finally {
+      setCalculatingFreight(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -232,41 +266,67 @@ export default function ProductClient() {
           ) : null}
           <p className="price product-detail-price">{brl(product.price)}</p>
           <p className="product-pay-line">
-            Pix ou cartão até 12x
+            no Pix ou cartão em até 12x de {brl(product.price / 12)}
             <span className="muted">
               {" "}
               · {product.stock > 0 ? "em estoque" : "esgotado"}
             </span>
           </p>
           <div className="freight-box">
-            <p className="freight-box-title">
-              {product.freeShipping
-                ? "Frete grátis neste produto"
-                : product.freightToConfirm
-                  ? "Frete a combinar"
-                  : "Frete calculado pelo seu CEP"}
-            </p>
-            <p className="muted freight-box-text">
-              {product.freeShipping
-                ? "Você não paga frete neste item."
-                : product.freightToConfirm
-                  ? "O valor do frete é confirmado no seu WhatsApp após a compra — não é cobrado no checkout."
-                  : "O valor aparece no carrinho, pela tabela da loja, antes de você pagar."}{" "}
-              Prazo de entrega confirmado no WhatsApp após a compra.
+            <div className="freight-box-row">
+              <span className="freight-box-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>
+              </span>
+              <div className="freight-box-main">
+                <p className="freight-box-title">
+                  {product.freeShipping
+                    ? "Frete grátis"
+                    : product.freightToConfirm
+                      ? "Frete a combinar — confirmado no WhatsApp"
+                      : "Calcule o frete pelo CEP"}
+                </p>
+                {product.freeShipping ? (
+                  <p className="muted freight-box-text">Você não paga frete neste item.</p>
+                ) : product.freightToConfirm ? (
+                  <p className="muted freight-box-text">O valor do frete é confirmado no seu WhatsApp após a compra — não é cobrado no checkout.</p>
+                ) : (
+                  <div className="freight-cep-row">
+                    <input
+                      className="freight-cep-input"
+                      value={cep}
+                      onChange={(e) => setCep(formatCep(e.target.value))}
+                      inputMode="numeric"
+                      placeholder="Digite seu CEP"
+                      aria-label="Digite seu CEP"
+                      maxLength={9}
+                    />
+                    <button type="button" className="freight-cep-button" onClick={handleFreightCalc} disabled={calculatingFreight}>
+                      {calculatingFreight ? "Calculando..." : "Calcular"}
+                    </button>
+                  </div>
+                )}
+                {freightMsg ? <p className="freight-box-result" role="status">{freightMsg}</p> : null}
+              </div>
+            </div>
+            <p className="freight-box-deadline">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+              Prazo confirmado no WhatsApp
             </p>
           </div>
           <ul className="trust-seals" aria-label="Garantias da compra">
             <li>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></svg>
-              Compra protegida
+              <span className="trust-seal-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></svg>
+              </span>
+              <span className="trust-seal-label">Compra protegida</span>
+              <span className="trust-seal-sub">Seus dados seguros</span>
             </li>
             <li>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
-              Arrependimento em 7 dias
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
-              Atendimento no WhatsApp
+              <span className="trust-seal-icon trust-seal-icon-whats" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+              </span>
+              <span className="trust-seal-label">Atendimento no WhatsApp</span>
+              <span className="trust-seal-sub">Resposta rápida</span>
             </li>
           </ul>
           {product.sizes && product.sizes.length > 0 ? (
@@ -315,7 +375,7 @@ export default function ProductClient() {
                       product.sizes.length > 0 &&
                       !selectedSize
                     ? "Escolha o tamanho"
-                    : "Comprar agora"}
+                    : (<><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></svg> Comprar agora</>)}
             </button>
             {STORE.whatsapp ? (
               <a
@@ -326,6 +386,7 @@ export default function ProductClient() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
                 Pedir no WhatsApp
               </a>
             ) : null}
